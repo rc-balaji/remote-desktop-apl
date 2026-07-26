@@ -24,6 +24,11 @@ type ScreenCapturer struct {
 
 func newScreenCapturer(maxW int) (*ScreenCapturer, error) { return &ScreenCapturer{maxW: maxW}, nil }
 func (c *ScreenCapturer) Close()                          {}
+func (c *ScreenCapturer) SetMaxWidth(maxW int) {
+	if maxW >= 960 && maxW <= 3840 {
+		c.maxW = maxW
+	}
+}
 func (c *ScreenCapturer) CaptureJPEG(q int, previous uint64, force bool) ([]byte, int, int, uint64, bool, error) {
 	c.tick++
 	w, h := 1280, 720
@@ -38,15 +43,34 @@ func (c *ScreenCapturer) CaptureJPEG(q int, previous uint64, force bool) ([]byte
 }
 func screenWidth() int  { return 1280 }
 func screenHeight() int { return 720 }
-func localIPv4() string {
+func networkAddresses() []NetworkAddress {
 	addrs, _ := net.InterfaceAddrs()
+	items := []NetworkAddress{}
 	for _, a := range addrs {
 		if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil && !ipn.IP.IsLoopback() {
-			return ipn.IP.String()
+			items = append(items, NetworkAddress{IP: ipn.IP.String(), Interface: "network", Primary: len(items) == 0, HasGateway: len(items) == 0, Description: "Active IPv4 adapter"})
 		}
+	}
+	return items
+}
+func selectLocalIPv4(preferred string, items []NetworkAddress) string {
+	for _, item := range items {
+		if preferred != "" && item.IP == preferred {
+			return item.IP
+		}
+	}
+	for _, item := range items {
+		if item.Primary {
+			return item.IP
+		}
+	}
+	if len(items) > 0 {
+		return items[0].IP
 	}
 	return "127.0.0.1"
 }
+func localIPv4() string { return selectLocalIPv4("", networkAddresses()) }
+
 func approveConnection(name, ip string, permissions PermissionSet) bool { return true }
 
 type InputEvent struct {

@@ -8,15 +8,15 @@
 
 The repository builds both products:
 
-- `Texiol-Dexk-v1.0.0.exe`
-- `Texiol-Dexk-Mobile-v1.0.0.apk`
-- `Texiol-Dexk-Mobile-v1.0.0.aab`
+- `Texiol-Dexk-v1.1.0.exe`
+- `Texiol-Dexk-Mobile-v1.1.0.apk`
+- `Texiol-Dexk-Mobile-v1.1.0.aab`
 
 For individual raw downloads rather than an Actions archive, configure signing and push:
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 The **Publish Direct Release Files** workflow attaches each EXE/APK/AAB/checksum as a separate GitHub Release asset.

@@ -111,3 +111,40 @@ func TestControlLeaseReleaseReturnsSessionToPointer(t *testing.T) {
 		t.Fatalf("session did not return to pointer mode: %+v", got)
 	}
 }
+
+func TestControlOwnerOverlayHiddenByDefault(t *testing.T) {
+	a := NewApp()
+	a.permissions.PointerOverlay = true
+	a.preferences.ShowControlHalo = false
+	a.sessions["owner"] = &Session{Token: "owner", ID: "o1", Name: "Owner", Mode: "control", ControlOwner: true, CursorX: .5, CursorY: .5, CursorColor: "#15B8A6", CursorVisible: true, LastCursorAt: time.Now()}
+	a.controlOwnerToken = "owner"
+	visuals := a.cursorSnapshot()
+	if len(visuals) != 1 || visuals[0].Visible {
+		t.Fatalf("control-owner coloured overlay should be hidden by default: %+v", visuals)
+	}
+	a.preferences.ShowControlHalo = true
+	visuals = a.cursorSnapshot()
+	if len(visuals) != 1 || !visuals[0].Visible || !visuals[0].SharedSystemCursor {
+		t.Fatalf("control-owner halo should be available as an explicit preference: %+v", visuals)
+	}
+}
+
+func TestHostPreferencesNormalize(t *testing.T) {
+	p := normalizeHostPreferences(HostPreferences{CaptureMaxWidth: 10, CaptureFPS: 100, JPEGQuality: 1, Theme: "bad", Accent: "bad"})
+	if p.CaptureMaxWidth != 1920 || p.CaptureFPS != 10 || p.JPEGQuality != 78 || p.Theme != "midnight" || p.Accent != "violet" {
+		t.Fatalf("unexpected defaults: %+v", p)
+	}
+}
+
+func TestSelectLocalIPv4PrefersRoutedAdapter(t *testing.T) {
+	items := []NetworkAddress{
+		{IP: "192.168.56.1", Interface: "VirtualBox Host-Only", Virtual: true},
+		{IP: "10.67.44.83", Interface: "Wi-Fi", Primary: true, HasGateway: true},
+	}
+	if got := selectLocalIPv4("", items); got != "10.67.44.83" {
+		t.Fatalf("auto selection = %q", got)
+	}
+	if got := selectLocalIPv4("192.168.56.1", items); got != "192.168.56.1" {
+		t.Fatalf("manual selection = %q", got)
+	}
+}

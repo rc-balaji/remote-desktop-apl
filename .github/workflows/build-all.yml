@@ -24,8 +24,8 @@ jobs:
         run: ./build-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: Texiol-Dexk-v1.0.0-Windows
-          path: dist/Texiol-Dexk-v1.0.0.exe
+          name: Texiol-Dexk-v1.1.0-Windows
+          path: dist/Texiol-Dexk-v1.1.0.exe
           if-no-files-found: error
 
   android:
@@ -115,11 +115,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../dist/android
-          cp app/build/outputs/apk/release/app-release.apk ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk
-          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/Texiol-Dexk-Mobile-v1.0.0.aab
-          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk > ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk.sha256
-          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.0.0.aab > ../dist/android/Texiol-Dexk-Mobile-v1.0.0.aab.sha256
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist/android/Texiol-Dexk-Mobile-v1.1.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/Texiol-Dexk-Mobile-v1.1.0.aab
+          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.1.0.apk > ../dist/android/Texiol-Dexk-Mobile-v1.1.0.apk.sha256
+          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.1.0.aab > ../dist/android/Texiol-Dexk-Mobile-v1.1.0.aab.sha256
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/Texiol-Dexk-Mobile-v1.1.0.apk
           printf 'Signing mode: %s\n' "$ANDROID_SIGNING_MODE" > ../dist/android/SIGNING_MODE.txt
 
       - name: Build summary
@@ -139,6 +139,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Texiol-Dexk-Mobile-v1.0.0
+          name: Texiol-Dexk-Mobile-v1.1.0
           path: dist/android/*
           if-no-files-found: error

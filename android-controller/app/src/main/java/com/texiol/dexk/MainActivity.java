@@ -345,7 +345,7 @@ public final class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " TexiolDexkMobile/1.0.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " TexiolDexkMobile/1.1.0");
         webView.addJavascriptInterface(new NativeBridge(), "DexkNative");
 
         progressBar = new ProgressBar(this);
@@ -397,6 +397,8 @@ public final class MainActivity extends Activity {
     private final class NativeBridge {
         @JavascriptInterface public void haptic(int milliseconds) { runOnUiThread(() -> MainActivity.this.haptic(milliseconds)); }
         @JavascriptInterface public void sessionState(String state) { runOnUiThread(() -> { if ("active".equals(state)) enterImmersive(); else exitImmersive(); }); }
+        @JavascriptInterface public String loadControllerPreferences() { return prefs == null ? "" : prefs.getString("controller_preferences_json", ""); }
+        @JavascriptInterface public void saveControllerPreferences(String json) { if (prefs != null && json != null && json.length() <= 16384) prefs.edit().putString("controller_preferences_json", json).apply(); }
         @JavascriptInterface public void showKeyboard() {
             runOnUiThread(() -> {
                 if (webView == null) return;

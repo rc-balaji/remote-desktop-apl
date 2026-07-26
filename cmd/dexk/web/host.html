@@ -41,7 +41,7 @@
       <div class="security-posture">
         <div class="security-posture-icon">✓</div>
         <div><strong>Secure by design</strong><p>Receiving starts manually, every session needs an expiring PIN and visible approval, and sensitive permissions start disabled.</p></div>
-        <div class="security-posture-meta"><span id="buildChannel">Unsigned evaluation</span><small id="buildVersion">v1.0.0</small></div>
+        <div class="security-posture-meta"><span id="buildChannel">Unsigned evaluation</span><small id="buildVersion">v1.1.0</small></div>
       </div>
 
       <div class="primary-actions">
@@ -119,7 +119,7 @@
         <article class="panel identity-panel">
           <div class="receive-state"><span id="receivePulse" class="receive-pulse"></span><div><small>RECEIVER STATUS</small><strong id="receiveStateText">Paused</strong><p id="receiveStateDetail">Start receiving to create fresh connection credentials.</p></div></div>
           <div class="credential-list">
-            <label><span>Direct address</span><div class="credential-row"><input id="address" readonly><button data-copy="address" class="copy-button">Copy</button></div></label>
+            <label><span>Direct address <small id="selectedAdapter" class="credential-note">automatic routed adapter</small></span><div class="credential-row"><input id="address" readonly><button data-copy="address" class="copy-button">Copy</button></div><div id="alternateAddresses" class="alternate-addresses"></div></label>
             <label><span>One-time PIN <small id="pinExpiry" class="credential-note">rotates automatically</small></span><div class="credential-row"><input id="pin" class="pin-value" readonly><button data-copy="pin" class="copy-button">Copy</button></div></label>
             <label><span>Device ID</span><div class="credential-row"><input id="deviceId" readonly><button data-copy="deviceId" class="copy-button">Copy</button></div></label>
           </div>
@@ -150,10 +150,30 @@
     </section>
 
     <section id="page-settings" class="page">
-      <div class="section-heading"><div><span class="eyebrow">CONTROL CENTER</span><h1>Permissions and diagnostics</h1><p>Control capabilities independently and inspect the background engine without blocking the desktop interface.</p></div><button id="shutdownBtn" class="danger-button">Exit engine</button></div>
-      <div class="settings-grid">
+      <div class="section-heading"><div><span class="eyebrow">CONTROL CENTER</span><h1>Preferences, performance and trust</h1><p>Choose the routed network adapter, tune capture performance, and customise the controller experience without blocking the engine.</p></div><button id="shutdownBtn" class="danger-button">Exit engine</button></div>
+      <div class="settings-grid preference-layout">
         <article class="panel"><div class="panel-head"><div><span class="panel-kicker">HOST PERMISSIONS</span><h3>Session capabilities</h3></div></div><div id="permissionPage" class="settings-list"></div></article>
-        <article class="panel"><div class="panel-head"><div><span class="panel-kicker">ENGINE TELEMETRY</span><h3>Live diagnostics</h3></div></div><div class="diagnostic-grid"><div><span>Capture FPS</span><strong id="diagFps">0</strong></div><div><span>Capture time</span><strong><span id="diagMs">0</span> ms</strong></div><div><span>Frame sequence</span><strong id="diagSeq">0</strong></div><div><span>Uptime</span><strong id="diagUptime">0m</strong></div></div></article>
+        <article class="panel preference-card"><div class="panel-head"><div><span class="panel-kicker">NETWORK ROUTING</span><h3>Connection address</h3></div><span id="networkRecommendation" class="soft-badge live">Auto</span></div>
+          <div class="preference-fields">
+            <label class="preference-field"><span>Preferred IPv4 adapter</span><select id="preferredIp"></select><small>Auto selects the adapter Windows routes through. Virtual and host-only adapters are labelled clearly.</small></label>
+            <div id="networkAddressDetails" class="network-detail-list"></div>
+          </div>
+        </article>
+        <article class="panel preference-card"><div class="panel-head"><div><span class="panel-kicker">CAPTURE ENGINE</span><h3>Quality and responsiveness</h3></div><button id="savePerformance" class="secondary-button compact">Save</button></div>
+          <div class="preference-fields two-column">
+            <label class="preference-field"><span>Maximum frame width <b id="captureWidthValue">1920 px</b></span><input id="captureMaxWidth" type="range" min="960" max="3840" step="160"></label>
+            <label class="preference-field"><span>Target frame rate <b id="captureFpsValue">10 FPS</b></span><input id="captureFpsSetting" type="range" min="3" max="30" step="1"></label>
+            <label class="preference-field"><span>JPEG detail <b id="jpegQualityValue">78%</b></span><input id="jpegQuality" type="range" min="45" max="95" step="1"></label>
+            <label class="setting-row compact-row"><span class="setting-copy"><strong>Control-owner halo</strong><small>Show only a halo around the one real Windows cursor. Keep OFF to eliminate the glued-pointer illusion.</small></span><span class="toggle"><input id="showControlHalo" type="checkbox"><i></i></span></label>
+          </div>
+        </article>
+        <article class="panel preference-card"><div class="panel-head"><div><span class="panel-kicker">APPEARANCE</span><h3>Workspace style</h3></div><button id="saveAppearance" class="secondary-button compact">Apply</button></div>
+          <div class="preference-fields two-column">
+            <label class="preference-field"><span>Theme</span><select id="hostTheme"><option value="midnight">Midnight</option><option value="graphite">Graphite</option><option value="light">Light</option></select></label>
+            <label class="preference-field"><span>Accent colour</span><select id="hostAccent"><option value="violet">Violet</option><option value="blue">Electric blue</option><option value="teal">Teal</option><option value="rose">Rose</option><option value="amber">Amber</option></select></label>
+          </div>
+        </article>
+        <article class="panel"><div class="panel-head"><div><span class="panel-kicker">ENGINE TELEMETRY</span><h3>Live diagnostics</h3></div></div><div class="diagnostic-grid"><div><span>Capture FPS</span><strong><span id="diagFps">0</span> FPS</strong><small>Encoded frames per second</small></div><div><span>Capture time</span><strong><span id="diagMs">0</span> ms</strong><small>Capture and JPEG encode time</small></div><div><span>Frame sequence</span><strong id="diagSeq">0</strong><small>Newest published frame</small></div><div><span>Uptime</span><strong id="diagUptime">0m</strong><small>Background engine runtime</small></div></div></article>
         <article class="panel trust-panel"><div class="panel-head"><div><span class="panel-kicker">TRUST CENTER</span><h3>Release posture</h3></div><span id="signatureBadge" class="soft-badge warning">Unsigned</span></div><div class="trust-list"><div><span>Visible approval</span><strong>Required</strong></div><div><span>Unattended access</span><strong>Disabled</strong></div><div><span>Automatic startup</span><strong>Disabled</strong></div><div><span>Build channel</span><strong id="settingsBuildChannel">—</strong></div><div><span>Build commit</span><strong id="settingsBuildCommit">—</strong></div></div></article>
       </div>
       <article class="panel"><div class="panel-head"><div><span class="panel-kicker">ENGINE LOG</span><h3>Detailed local events</h3></div></div><div id="fullLog" class="activity-list dense"></div></article>

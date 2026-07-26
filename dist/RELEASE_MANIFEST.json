@@ -1,29 +1,38 @@
 {
   "product": "Texiol's Dexk",
   "brand": "Texiol",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "releaseStage": "engineering-release-candidate",
   "supportedDirections": [
     "windows-to-windows",
     "android-to-windows"
   ],
   "cursorModel": {
     "guidePointer": "independent overlay; no Windows input injection",
-    "control": "one exclusive lease of the single Windows system cursor"
+    "control": "one exclusive lease of the single Windows system cursor; coloured arrow hidden by default"
   },
+  "networkSelection": {
+    "automatic": "operating-system routed IPv4",
+    "manualOverride": true
+  },
+  "controllerPreferences": [
+    "pointer speed",
+    "pointer acceleration",
+    "vertical scroll speed and direction",
+    "horizontal scroll speed and direction",
+    "tap and long-press",
+    "floating-pad size and opacity",
+    "accent and density"
+  ],
   "windows": {
-    "file": "Texiol-Dexk-v1.0.0.exe",
-    "sha256": "617dbacff118d5e8424f9e12cde625454981517f0e4d8b2e4d8584bb5df0a263",
-    "signed": false,
-    "note": "GitHub release workflow embeds resources and can Authenticode-sign when certificate secrets are configured."
+    "file": "Texiol-Dexk-v1.1.0.exe",
+    "sha256": "685d8e480af8d5b02c9629b8d5ab73b4c8e42f16bbe0da7ebf453993d1ec09cf",
+    "sizeBytes": 6243328,
+    "signed": false
   },
   "androidOutputs": [
-    "Texiol-Dexk-Mobile-v1.0.0.apk",
-    "Texiol-Dexk-Mobile-v1.0.0.aab"
-  ],
-  "brandAssets": [
-    "brand/dexk-logo.svg",
-    "brand/dexk-logo-512.png",
-    "docs/design/dexk-brand-board.png"
+    "Texiol-Dexk-Mobile-v1.1.0.apk",
+    "Texiol-Dexk-Mobile-v1.1.0.aab"
   ],
   "removed": [
     "android-host",

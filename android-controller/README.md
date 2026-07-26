@@ -1,4 +1,4 @@
-# Dexk Mobile Controller v1.0.0
+# Dexk Mobile Controller v1.1.0
 
 The Android application controls an approved receiving Windows PC.
 

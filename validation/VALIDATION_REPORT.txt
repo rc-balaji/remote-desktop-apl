@@ -1,18 +1,21 @@
-Texiol's Dexk v1.0.0 validation
+Texiol's Dexk v1.1.0 validation report
 
-Passed:
-- gofmt
-- go test ./...
-- go vet ./...
-- host.js syntax check
-- remote.js syntax check
-- Android manifest/resource XML parsing
-- GitHub Actions YAML parsing
-- Linux server HTML smoke check for host and remote pages
-- Windows x64 GUI cross-compilation
-- PE32+ executable format verification
+PASS Go format
+PASS Go unit tests
+PASS Go vet
+PASS Windows x64 PE32+ build
+PASS Host JavaScript syntax
+PASS Remote JavaScript syntax
+PASS HTML ID/reference validation
+PASS Workflow YAML parse
+PASS Android manifest XML parse
+PASS Host preferences API smoke test
+PASS Guide Pointer isolation smoke test
+PASS Routed adapter selection unit test
+PASS Control-owner coloured overlay hidden by default
 
-Not performed in this environment:
-- Authenticode signing (requires Texiol private certificate)
-- Android APK compilation (requires Android SDK/Gradle network resolution)
-- physical Windows/Android multi-device soak testing
+Windows SHA-256: 685d8e480af8d5b02c9629b8d5ab73b4c8e42f16bbe0da7ebf453993d1ec09cf
+
+NOT RUN: physical two-Windows-PC soak test
+NOT RUN: Android APK compilation / device launch (Android SDK unavailable locally)
+NOT RUN: Authenticode signing (company certificate unavailable)

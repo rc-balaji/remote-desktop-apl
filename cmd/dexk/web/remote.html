@@ -95,7 +95,7 @@
       <button id="keyboardBtn" class="remote-tool">Keyboard</button>
       <button class="remote-tool icon" data-key="32" title="Space">␠</button><button class="remote-tool icon" data-key="13" title="Enter">↵</button><button class="remote-tool icon" data-key="8" title="Backspace">⌫</button><button class="remote-tool icon" data-key="27" title="Escape">Esc</button>
       <div class="toolbar-spacer"></div>
-      <button id="clipBtn" class="remote-tool">Clipboard</button><label class="remote-tool">Send file<input id="fileInput" type="file" hidden></label><button id="fullBtn" class="remote-tool">Fullscreen</button>
+      <button id="inputPreferencesBtn" class="remote-tool">Preferences</button><button id="clipBtn" class="remote-tool">Clipboard</button><label class="remote-tool">Send file<input id="fileInput" type="file" hidden></label><button id="fullBtn" class="remote-tool">Fullscreen</button>
     </div>
 
     <div class="mobile-dock">
@@ -116,8 +116,36 @@
   <button id="sheetLeft" class="sheet-action"><span>◉</span>Left click</button><button id="sheetRight" class="sheet-action"><span>◌</span>Right click</button><button id="sheetKeyboard" class="sheet-action"><span>⌨</span>Keyboard</button>
   <button class="sheet-action" data-key="32"><span>␠</span>Space</button><button class="sheet-action" data-key="13"><span>↵</span>Enter</button><button class="sheet-action" data-key="8"><span>⌫</span>Backspace</button>
   <button class="sheet-action" data-key="27"><span>Esc</span>Escape</button><button id="sheetClip" class="sheet-action"><span>▤</span>Clipboard</button><label class="sheet-action"><span>▱</span>Send file<input id="sheetFileInput" type="file" hidden></label>
-  <button id="sheetFullscreen" class="sheet-action"><span>□</span>Fullscreen</button><button id="sheetFit" class="sheet-action"><span>↔</span>Fit screen</button><button id="sheetDisconnect" class="sheet-action danger"><span>×</span>Disconnect</button>
+  <button id="sheetPreferences" class="sheet-action"><span>⚙</span>Preferences</button><button id="sheetFullscreen" class="sheet-action"><span>□</span>Fullscreen</button><button id="sheetFit" class="sheet-action"><span>↔</span>Fit screen</button><button id="sheetDisconnect" class="sheet-action danger"><span>×</span>Disconnect</button>
 </div></div></div>
+
+<div id="inputPreferencesModal" class="remote-modal preference-modal hidden"><div class="remote-modal-card preference-modal-card">
+  <div class="remote-modal-title"><div><span class="remote-kicker">CONTROLLER PREFERENCES</span><h3>Pointer, scroll and appearance</h3><p>These settings are stored on this controller device.</p></div><button id="closeInputPreferences" class="remote-tool">Close</button></div>
+  <div class="remote-preference-grid">
+    <section class="remote-preference-section"><h4>Pointer movement</h4>
+      <label><span>Pointer speed <b id="pointerSpeedValue">1.8×</b></span><input id="pointerSpeed" type="range" min="0.5" max="4" step="0.1"></label>
+      <label><span>Acceleration</span><select id="pointerAcceleration"><option value="off">Off</option><option value="adaptive">Adaptive</option><option value="fast">Fast</option></select></label>
+      <label class="remote-check"><input id="tapToClick" type="checkbox"><span>Tap to click</span></label><label class="remote-check"><input id="longPressRightClick" type="checkbox"><span>Long-press for right click</span></label><label class="remote-check"><input id="touchDrag" type="checkbox"><span>Touchscreen drag</span></label>
+    </section>
+    <section class="remote-preference-section"><h4>Vertical scrolling</h4>
+      <label><span>Speed <b id="verticalScrollValue">16×</b></span><input id="verticalScrollSpeed" type="range" min="2" max="40" step="1"></label>
+      <label><span>Direction</span><select id="verticalScrollDirection"><option value="natural">Natural</option><option value="standard">Standard</option></select></label>
+    </section>
+    <section class="remote-preference-section"><h4>Horizontal scrolling</h4>
+      <label><span>Speed <b id="horizontalScrollValue">16×</b></span><input id="horizontalScrollSpeed" type="range" min="2" max="40" step="1"></label>
+      <label><span>Direction</span><select id="horizontalScrollDirection"><option value="natural">Natural</option><option value="standard">Standard</option></select></label>
+    </section>
+    <section class="remote-preference-section"><h4>Floating touchpad</h4>
+      <label><span>Size <b id="floatingPadSizeValue">100%</b></span><input id="floatingPadSize" type="range" min="75" max="150" step="5"></label>
+      <label><span>Opacity <b id="floatingPadOpacityValue">92%</b></span><input id="floatingPadOpacity" type="range" min="45" max="100" step="5"></label>
+    </section>
+    <section class="remote-preference-section"><h4>Appearance</h4>
+      <label><span>Accent</span><select id="controllerAccent"><option value="violet">Violet</option><option value="blue">Electric blue</option><option value="teal">Teal</option><option value="rose">Rose</option><option value="amber">Amber</option></select></label>
+      <label><span>Density</span><select id="controllerDensity"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
+    </section>
+  </div>
+  <div class="remote-modal-actions"><button id="resetInputPreferences" class="remote-tool">Reset defaults</button><button id="saveInputPreferences" class="remote-tool active">Save preferences</button></div>
+</div></div>
 
 <div id="clipModal" class="remote-modal hidden"><div class="remote-modal-card"><h3>Clipboard text</h3><textarea id="clipText" placeholder="Paste text to send to the computer, or request the computer clipboard."></textarea><div class="remote-modal-actions"><button id="clipClose" class="remote-tool">Close</button><button id="clipGet" class="remote-tool">Get from PC</button><button id="clipSend" class="remote-tool active">Send to PC</button></div></div></div>
 <script src="/assets/remote.js"></script>

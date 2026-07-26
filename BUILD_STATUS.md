@@ -1,21 +1,21 @@
-# Build Status — Texiol's Dexk v1.0.0
+# Build Status — Texiol's Dexk v1.1.0
 
-## Validated in this package
+## Passed in this package
 
-- Product rebranded to **Dexk by Texiol** across Windows, Android, QR links, source, release names, and metadata.
-- Original logo delivered as SVG, PNG exports, Windows ICO, and Android vector resources.
-- Windows Guide Pointer and Control cursor paths separated.
-- Guide Pointer input does not call Windows input injection.
-- A single control lease prevents multiple participants from fighting over Windows' one system cursor.
-- Control-owner release is handled on mode switch, disconnect, timeout, receiving stop, and permission revocation.
-- Horizontal wheel events added for touchpad scrolling.
-- Desktop and mobile web JavaScript syntax validation passed.
-- Go formatting, tests, vet, and Windows cross-compilation passed.
-- Workflow YAML and Android XML validation passed.
-- Android package contains controller functionality only; Android hosting and phone mirroring are absent.
+- Go formatting, unit tests, race-safe state design review, and `go vet`.
+- Windows x64 cross-compilation to a real PE32+ GUI executable.
+- JavaScript syntax validation for the host and remote controllers.
+- Host/remote HTML ID validation with no duplicate or missing referenced IDs.
+- GitHub Actions YAML parsing and Android manifest XML parsing.
+- API smoke test for host status, preference persistence, receiving, session creation, and Guide Pointer isolation.
+- Unit tests for routed-IP preference, host preference normalisation, control lease release, and hidden control-owner overlay.
+
+## Release file
+
+- `dist/Texiol-Dexk-v1.1.0.exe`
+- SHA-256: `685d8e480af8d5b02c9629b8d5ab73b4c8e42f16bbe0da7ebf453993d1ec09cf`
+- Authenticode: not signed in this environment
 
 ## Environment boundary
 
-The Windows executable was cross-compiled in this environment. It was not Authenticode-signed because no verified Texiol private signing certificate was provided.
-
-The Android source is complete and included, but an APK cannot be compiled locally without an Android SDK. The GitHub Actions workflow builds and signature-verifies the APK/AAB. A physical Android and two-PC soak test remain necessary before production deployment.
+The Android controller source is included, but an APK/AAB was not compiled locally because the Android SDK is unavailable here. The included GitHub workflow builds and signature-verifies the Android release. Physical Windows and Android soak testing remains required before commercial deployment.

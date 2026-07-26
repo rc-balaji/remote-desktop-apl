@@ -1,4 +1,4 @@
-# Texiol's Dexk v1.0.0
+# Texiol's Dexk v1.1.0
 
 **Dexk** is Texiol's consent-based remote workspace application for Windows-to-Windows support and Android-to-Windows control.
 
@@ -25,7 +25,7 @@ Windows exposes one actual operating-system cursor. Dexk therefore separates col
 
 This eliminates the previous behaviour where a coloured pointer appeared to pull the original cursor.
 
-## Premium v1.0 experience
+## v1.1 input, performance and network experience
 
 ### Windows
 
@@ -48,6 +48,18 @@ This eliminates the previous behaviour where a coloured pointer appeared to pull
 - **Touchscreen mode:** full remote canvas with direct touch
 - Floating mini touchpad that can be moved, hidden, shown, or reset
 - Keyboard, clipboard, file upload, quality, fit-screen, and fullscreen tools
+
+
+## v1.1 corrections
+
+- Automatic receiver address follows the active routed IPv4 adapter instead of the first private address.
+- Settings lists every active adapter and supports a manual override.
+- Guide Pointers are independent overlays; the Control owner's coloured arrow is hidden by default.
+- Controller preferences add speed, acceleration, per-axis scroll speed/direction, touch behaviour, floating-pad size/opacity, accent and density.
+- Capture resolution, FPS and JPEG detail are host-tunable.
+- Cursor overlay repainting, frame buffering, mobile movement queues and responsive fitting were optimised.
+
+See [RELEASE_NOTES_v1.1.0.md](docs/RELEASE_NOTES_v1.1.0.md), [CURSOR_ARCHITECTURE_v1.1.md](docs/CURSOR_ARCHITECTURE_v1.1.md), [NETWORK_SELECTION.md](docs/NETWORK_SELECTION.md), and [INPUT_PREFERENCES.md](docs/INPUT_PREFERENCES.md).
 
 ## Repository layout
 
@@ -74,12 +86,12 @@ Actions → Build Windows and Android → Run workflow
 Outputs:
 
 ```text
-Texiol-Dexk-v1.0.0.exe
-Texiol-Dexk-Mobile-v1.0.0.apk
-Texiol-Dexk-Mobile-v1.0.0.aab
+Texiol-Dexk-v1.1.0.exe
+Texiol-Dexk-Mobile-v1.1.0.apk
+Texiol-Dexk-Mobile-v1.1.0.aab
 ```
 
-GitHub Actions artifacts are downloaded as archives. For direct raw EXE/APK/AAB downloads, configure permanent release signing and push the tag `v1.0.0`, or run **Publish Direct Release Files**.
+GitHub Actions artifacts are downloaded as archives. For direct raw EXE/APK/AAB downloads, configure permanent release signing and push the tag `v1.1.0`, or run **Publish Direct Release Files**.
 
 ## Signing
 
@@ -93,6 +105,6 @@ The release workflow supports both signing paths through repository secrets.
 
 ## Network and security boundary
 
-Dexk v1.0 is intended for a trusted LAN or trusted VPN. Do not expose the local receiver HTTP port directly to the public internet. Every session uses an expiring PIN and a visible host approval request. Sensitive permissions are controlled by the host.
+Dexk v1.1 is intended for a trusted LAN or trusted VPN. Do not expose the local receiver HTTP port directly to the public internet. Every session uses an expiring PIN and a visible host approval request. Sensitive permissions are controlled by the host.
 
 Read [SECURITY.md](docs/SECURITY.md), [CURSOR_MODEL.md](docs/CURSOR_MODEL.md), and [TEST_PLAN.md](docs/TEST_PLAN.md) before wider deployment.

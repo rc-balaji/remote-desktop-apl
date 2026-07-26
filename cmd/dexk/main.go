@@ -27,7 +27,7 @@ import (
 
 const (
 	appName       = "Texiol's Dexk"
-	appVersion    = "1.0.0"
+	appVersion    = "1.1.0"
 	hostUIPort    = 45910
 	remotePort    = 45911
 	maxUploadSize = 100 << 20
@@ -151,6 +151,7 @@ type App struct {
 	adminToken        string
 	deviceID          string
 	permissions       PermissionSet
+	preferences       HostPreferences
 	sessions          map[string]*Session
 	controlOwnerToken string
 	logs              []LogEntry
@@ -179,6 +180,7 @@ func NewApp() *App {
 		adminToken:  newToken(32),
 		deviceID:    id,
 		permissions: PermissionSet{Control: false, Clipboard: false, Files: false, PointerOverlay: true},
+		preferences: loadHostPreferences(),
 		sessions:    map[string]*Session{},
 		attempts:    map[string]attemptWindow{},
 		frameHub:    NewFrameHub(),
@@ -222,6 +224,12 @@ func (a *App) cursorSnapshot() []CursorVisual {
 	for token, s := range a.sessions {
 		visible := s.CursorVisible && now.Sub(s.LastCursorAt) < 12*time.Second
 		shared := s.Mode == "control" && a.controlOwnerToken == token
+		// Windows exposes one native system cursor. Guide pointers are independent overlays.
+		// In Control mode the participant owns the native cursor; hide the coloured
+		// overlay by default so it never appears glued to or pulling the system cursor.
+		if shared && !a.preferences.ShowControlHalo {
+			visible = false
+		}
 		out = append(out, CursorVisual{ID: s.ID, Label: s.Name, Color: s.CursorColor, X: s.CursorX, Y: s.CursorY, Mode: s.Mode, Visible: visible, Pulse: s.CursorPulse, SharedSystemCursor: shared})
 	}
 	return out
@@ -289,6 +297,13 @@ func clamp01(v float64) float64 {
 
 func maxInt(a, b int) int {
 	if a > b {
+		return a
+	}
+	return b
+}
+
+func minInt(a, b int) int {
+	if a < b {
 		return a
 	}
 	return b
@@ -366,7 +381,10 @@ func (a *App) sessionCount() int {
 
 func (a *App) startCaptureLoop() {
 	go func() {
-		capturer, err := newScreenCapturer(2560)
+		a.mu.RLock()
+		prefs := a.preferences
+		a.mu.RUnlock()
+		capturer, err := newScreenCapturer(prefs.CaptureMaxWidth)
 		if err != nil {
 			a.addLog("error", "Screen capture initialization failed: "+err.Error())
 			return
@@ -384,30 +402,32 @@ func (a *App) startCaptureLoop() {
 			a.mu.RLock()
 			active := a.active
 			sessions := len(a.sessions)
-			quality := 78
-			target := 110 * time.Millisecond
+			prefs = normalizeHostPreferences(a.preferences)
+			quality := prefs.JPEGQuality
+			targetFPS := prefs.CaptureFPS
 			allDataSaver := sessions > 0
 			for _, session := range a.sessions {
-				if session.Quality == "high" {
-					quality = 86
-					target = 90 * time.Millisecond
+				switch session.Quality {
+				case "high":
+					quality = minInt(95, prefs.JPEGQuality+8)
+					targetFPS = minInt(30, prefs.CaptureFPS+3)
 					allDataSaver = false
-					break
-				}
-				if session.Quality != "data" {
+				case "balanced":
 					allDataSaver = false
 				}
 			}
 			if allDataSaver {
-				quality = 66
-				target = 165 * time.Millisecond
+				quality = maxInt(45, prefs.JPEGQuality-12)
+				targetFPS = maxInt(3, prefs.CaptureFPS-3)
 			}
 			a.mu.RUnlock()
+			capturer.SetMaxWidth(prefs.CaptureMaxWidth)
 			if !active || sessions == 0 {
 				time.Sleep(250 * time.Millisecond)
 				previous = 0
 				continue
 			}
+			target := time.Second / time.Duration(maxInt(1, targetFPS))
 			started := time.Now()
 			data, w, h, hash, changed, err := capturer.CaptureJPEG(quality, previous, time.Since(fpsWindow) > 2*time.Second)
 			elapsed := time.Since(started)
@@ -428,7 +448,6 @@ func (a *App) startCaptureLoop() {
 				fpsCount = 0
 				fpsWindow = time.Now()
 			}
-			// Adaptive cap: never backlog. Static screens naturally use near-zero bandwidth.
 			if elapsed < target {
 				time.Sleep(target - elapsed)
 			}
@@ -476,13 +495,18 @@ func (a *App) statusPayload() map[string]any {
 		}
 	}
 	a.mu.RUnlock()
-	ip := localIPv4()
+	a.mu.RLock()
+	prefs := normalizeHostPreferences(a.preferences)
+	a.mu.RUnlock()
+	addresses := networkAddresses()
+	ip := selectLocalIPv4(prefs.PreferredIP, addresses)
 	directAddress := fmt.Sprintf("http://%s:%d", ip, remotePort)
 	pairURI := fmt.Sprintf("dexk://pair?v=1&a=%s&p=%s&e=%d&d=%s&target=windows", url.QueryEscape(directAddress), url.QueryEscape(pin), pinExpires.Unix(), url.QueryEscape(a.deviceID))
 	return map[string]any{
 		"appName": appName, "version": appVersion, "active": active,
 		"deviceId": a.deviceID, "pin": pin, "pinExpiresAt": pinExpires,
 		"directAddress": directAddress, "pairURI": pairURI,
+		"selectedIp": ip, "networkAddresses": addresses, "preferences": prefs,
 		"permissions": perms, "sessions": sessions, "logs": logs, "controlOwner": controlOwner,
 		"captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load(),
 		"frameSequence": a.frameSeq.Load(), "droppedFrames": a.dropped.Load(),
@@ -692,6 +716,47 @@ func (a *App) hostMux() http.Handler {
 		a.pinExpires = time.Now().Add(pinLifetime)
 		a.mu.Unlock()
 		a.addLog("info", "Receiving stopped and all sessions were closed.")
+		jsonResponse(w, 200, a.statusPayload())
+	}))
+	mux.HandleFunc("/api/host/preferences", a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			a.mu.RLock()
+			p := a.preferences
+			a.mu.RUnlock()
+			jsonResponse(w, 200, normalizeHostPreferences(p))
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
+		var p HostPreferences
+		if err := decodeJSON(r, &p); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		p = normalizeHostPreferences(p)
+		if p.PreferredIP != "" {
+			valid := false
+			for _, address := range networkAddresses() {
+				if address.IP == p.PreferredIP {
+					valid = true
+					break
+				}
+			}
+			if !valid {
+				http.Error(w, "selected network address is not active", 400)
+				return
+			}
+		}
+		if err := saveHostPreferences(p); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		a.mu.Lock()
+		a.preferences = p
+		a.mu.Unlock()
+		a.addLog("info", fmt.Sprintf("Preferences updated: adapter=%s width=%d fps=%d quality=%d theme=%s accent=%s", p.PreferredIP, p.CaptureMaxWidth, p.CaptureFPS, p.JPEGQuality, p.Theme, p.Accent))
 		jsonResponse(w, 200, a.statusPayload())
 	}))
 	mux.HandleFunc("/api/host/permissions", a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
@@ -1176,7 +1241,11 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		if strings.Contains(r.Host, fmt.Sprintf(":%d", hostUIPort)) {
+			w.Header().Set("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=(), usb=()")
+		} else {
+			w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")

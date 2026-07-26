@@ -13,8 +13,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf16"
@@ -204,14 +206,15 @@ var (
 )
 
 type ScreenCapturer struct {
-	maxW   int
-	sw, sh int
-	ow, oh int
-	memDC  uintptr
-	bmp    uintptr
-	oldBmp uintptr
-	buf    []byte
-	rgba   *image.RGBA
+	maxW    int
+	sw, sh  int
+	ow, oh  int
+	memDC   uintptr
+	bmp     uintptr
+	oldBmp  uintptr
+	buf     []byte
+	rgba    *image.RGBA
+	encoded bytes.Buffer
 }
 
 func newScreenCapturer(maxW int) (*ScreenCapturer, error) {
@@ -220,6 +223,19 @@ func newScreenCapturer(maxW int) (*ScreenCapturer, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+func (c *ScreenCapturer) SetMaxWidth(maxW int) {
+	if maxW < 960 {
+		maxW = 960
+	}
+	if maxW > 3840 {
+		maxW = 3840
+	}
+	if c.maxW != maxW {
+		c.maxW = maxW
+		c.Close()
+	}
 }
 
 func (c *ScreenCapturer) ensure() error {
@@ -334,20 +350,46 @@ func (c *ScreenCapturer) CaptureJPEG(quality int, previousHash uint64, force boo
 		c.rgba.Pix[i*4+2] = c.buf[i*4]
 		c.rgba.Pix[i*4+3] = 255
 	}
-	var enc bytes.Buffer
-	enc.Grow(c.ow * c.oh / 3)
-	if err := jpeg.Encode(&enc, c.rgba, &jpeg.Options{Quality: quality}); err != nil {
+	c.encoded.Reset()
+	c.encoded.Grow(c.ow * c.oh / 3)
+	if err := jpeg.Encode(&c.encoded, c.rgba, &jpeg.Options{Quality: quality}); err != nil {
 		return nil, 0, 0, 0, false, err
 	}
-	return enc.Bytes(), c.ow, c.oh, hash, true, nil
+	// The frame hub owns the returned slice after CaptureJPEG returns.
+	out := append([]byte(nil), c.encoded.Bytes()...)
+	return out, c.ow, c.oh, hash, true, nil
 }
 
 func screenWidth() int  { r, _, _ := pGetSystemMetrics.Call(SM_CXSCREEN); return int(r) }
 func screenHeight() int { r, _, _ := pGetSystemMetrics.Call(SM_CYSCREEN); return int(r) }
 
-func localIPv4() string {
+func routedIPv4() string {
+	conn, err := net.DialTimeout("udp4", "1.1.1.1:53", 900*time.Millisecond)
+	if err != nil {
+		return ""
+	}
+	defer conn.Close()
+	if addr, ok := conn.LocalAddr().(*net.UDPAddr); ok && addr.IP.To4() != nil {
+		return addr.IP.String()
+	}
+	return ""
+}
+
+func isLikelyVirtualInterface(name string) bool {
+	n := strings.ToLower(name)
+	for _, part := range []string{"virtual", "vmware", "virtualbox", "vbox", "hyper-v", "host-only", "loopback", "tunnel", "vpn", "wsl", "docker"} {
+		if strings.Contains(n, part) {
+			return true
+		}
+	}
+	return false
+}
+
+func networkAddresses() []NetworkAddress {
+	primary := routedIPv4()
 	ifaces, _ := net.Interfaces()
-	var fallback string
+	items := make([]NetworkAddress, 0, 8)
+	seen := map[string]bool{}
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
@@ -364,20 +406,60 @@ func localIPv4() string {
 			if ip == nil || ip.To4() == nil || ip.IsLoopback() {
 				continue
 			}
-			s := ip.String()
-			if strings.HasPrefix(s, "192.168.") || strings.HasPrefix(s, "10.") || strings.HasPrefix(s, "172.16.") || strings.HasPrefix(s, "172.17.") || strings.HasPrefix(s, "172.18.") || strings.HasPrefix(s, "172.19.") || strings.HasPrefix(s, "172.2") || strings.HasPrefix(s, "172.3") {
-				return s
+			value := ip.String()
+			if seen[value] {
+				continue
 			}
-			if fallback == "" {
-				fallback = s
+			seen[value] = true
+			virtual := isLikelyVirtualInterface(iface.Name)
+			isPrimary := value == primary
+			description := "Active IPv4 adapter"
+			if isPrimary {
+				description = "Windows routed adapter (recommended)"
+			} else if virtual {
+				description = "Virtual or host-only adapter"
+			}
+			items = append(items, NetworkAddress{IP: value, Interface: iface.Name, Primary: isPrimary, Virtual: virtual, HasGateway: isPrimary, Description: description})
+		}
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Primary != items[j].Primary {
+			return items[i].Primary
+		}
+		if items[i].Virtual != items[j].Virtual {
+			return !items[i].Virtual
+		}
+		return items[i].Interface < items[j].Interface
+	})
+	return items
+}
+
+func selectLocalIPv4(preferred string, addresses []NetworkAddress) string {
+	preferred = strings.TrimSpace(preferred)
+	if preferred != "" {
+		for _, a := range addresses {
+			if a.IP == preferred {
+				return preferred
 			}
 		}
 	}
-	if fallback != "" {
-		return fallback
+	for _, a := range addresses {
+		if a.Primary {
+			return a.IP
+		}
+	}
+	for _, a := range addresses {
+		if !a.Virtual {
+			return a.IP
+		}
+	}
+	if len(addresses) > 0 {
+		return addresses[0].IP
 	}
 	return "127.0.0.1"
 }
+
+func localIPv4() string { return selectLocalIPv4("", networkAddresses()) }
 
 func approveConnection(name, ip string, permissions PermissionSet) bool {
 	title, _ := syscall.UTF16PtrFromString(appName + " — Connection request")
@@ -610,6 +692,9 @@ var (
 	overlayCursorProvider func() []CursorVisual
 	overlayWndProc        uintptr
 	overlayKeyColor       uintptr = 0x00010101
+	overlayCacheMu        sync.RWMutex
+	overlayCache          []CursorVisual
+	overlaySignature      string
 )
 
 func startCursorOverlay(provider func() []CursorVisual) {
@@ -648,7 +733,7 @@ func runCursorOverlay() {
 	pSetLayeredWindowAttributes.Call(hwnd, overlayKeyColor, 255, LWA_COLORKEY)
 	pSetWindowPos.Call(hwnd, ^uintptr(0), 0, 0, uintptr(screenWidth()), uintptr(screenHeight()), 0x0010|0x0040|0x0001|0x0002)
 	pShowWindow.Call(hwnd, SW_SHOWNOACTIVATE)
-	pSetTimer.Call(hwnd, 1, 33, 0)
+	pSetTimer.Call(hwnd, 1, 50, 0)
 	var msg MSG
 	for {
 		r, _, _ := pGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
@@ -660,6 +745,24 @@ func runCursorOverlay() {
 	}
 }
 
+func cursorVisualSignature(items []CursorVisual) string {
+	var b strings.Builder
+	for _, c := range items {
+		fmt.Fprintf(&b, "%s|%s|%.5f|%.5f|%t|%d;", c.ID, c.Mode, c.X, c.Y, c.Visible, c.Pulse)
+	}
+	return b.String()
+}
+
+func overlayNeedsAnimation(items []CursorVisual) bool {
+	now := time.Now().UnixMilli()
+	for _, c := range items {
+		if c.Pulse > 0 && now-c.Pulse >= 0 && now-c.Pulse < 650 {
+			return true
+		}
+	}
+	return false
+}
+
 func cursorOverlayProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	switch msg {
 	case WM_NCHITTEST:
@@ -667,7 +770,21 @@ func cursorOverlayProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr
 	case WM_ERASEBKGND:
 		return 1
 	case WM_TIMER:
-		pInvalidateRect.Call(hwnd, 0, 0)
+		if overlayCursorProvider != nil {
+			items := overlayCursorProvider()
+			sig := cursorVisualSignature(items)
+			overlayCacheMu.Lock()
+			changed := sig != overlaySignature
+			if changed {
+				overlaySignature = sig
+				overlayCache = append(overlayCache[:0], items...)
+			}
+			animate := overlayNeedsAnimation(items)
+			overlayCacheMu.Unlock()
+			if changed || animate {
+				pInvalidateRect.Call(hwnd, 0, 0)
+			}
+		}
 		return 0
 	case WM_PAINT:
 		var ps PAINTSTRUCT
@@ -679,11 +796,12 @@ func cursorOverlayProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr
 			pFillRect.Call(hdc, uintptr(unsafe.Pointer(&rect)), bg)
 			pDeleteObject.Call(bg)
 			pSetBkMode.Call(hdc, TRANSPARENT_BK)
-			if overlayCursorProvider != nil {
-				for _, c := range overlayCursorProvider() {
-					if c.Visible {
-						drawOverlayCursor(hdc, c)
-					}
+			overlayCacheMu.RLock()
+			items := append([]CursorVisual(nil), overlayCache...)
+			overlayCacheMu.RUnlock()
+			for _, c := range items {
+				if c.Visible {
+					drawOverlayCursor(hdc, c)
 				}
 			}
 		}

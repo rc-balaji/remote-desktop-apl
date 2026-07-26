@@ -1,4 +1,4 @@
-Texiol's Dexk v1.0.0
+Texiol's Dexk v1.1.0
 
 Supported:
 - Windows PC controls/receives another Windows PC.

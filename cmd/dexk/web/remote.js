@@ -9,10 +9,21 @@ let sessionMode='pointer';
 let inputMode=isMobile?'touchpad':'touchscreen';
 let frameW=1,frameH=1,frameCounter=0,frameWindow=performance.now();
 let fitScale=1,viewScale=1,panX=0,panY=0,hasFrame=false;
-let pendingMove=null,moveBusy=false,lastTap=null;
+let pendingMove=null,moveBusy=false,lastTap=null,pendingScroll={wheel:0,hwheel:0},scrollBusy=false,pointerRemainder={x:0,y:0};
 let floatingPadVisible=true;
 
-function nativeCall(name,...args){try{window.DexkNative?.[name]?.(...args)}catch{}}
+function nativeCall(name,...args){try{return window.DexkNative?.[name]?.(...args)}catch{return undefined}}
+const INPUT_PREF_KEY='texiol.dexk.controller.preferences.v1';
+const FLOATING_POS_KEY='texiol.dexk.floating.position.v1';
+const defaultControllerPreferences={pointerSpeed:1.8,pointerAcceleration:'adaptive',tapToClick:true,longPressRightClick:true,verticalScrollSpeed:16,verticalScrollDirection:'natural',horizontalScrollSpeed:16,horizontalScrollDirection:'natural',floatingPadSize:100,floatingPadOpacity:92,touchDrag:true,accent:'violet',density:'comfortable'};
+function normalizeControllerPreferences(input={}){const p={...defaultControllerPreferences,...input};p.pointerSpeed=clamp(Number(p.pointerSpeed)||1.8,.5,4);p.pointerAcceleration=['off','adaptive','fast'].includes(p.pointerAcceleration)?p.pointerAcceleration:'adaptive';p.verticalScrollSpeed=clamp(Number(p.verticalScrollSpeed)||16,2,40);p.horizontalScrollSpeed=clamp(Number(p.horizontalScrollSpeed)||16,2,40);p.verticalScrollDirection=['natural','standard'].includes(p.verticalScrollDirection)?p.verticalScrollDirection:'natural';p.horizontalScrollDirection=['natural','standard'].includes(p.horizontalScrollDirection)?p.horizontalScrollDirection:'natural';p.floatingPadSize=clamp(Number(p.floatingPadSize)||100,75,150);p.floatingPadOpacity=clamp(Number(p.floatingPadOpacity)||92,45,100);p.accent=['violet','blue','teal','rose','amber'].includes(p.accent)?p.accent:'violet';p.density=['comfortable','compact'].includes(p.density)?p.density:'comfortable';p.tapToClick=!!p.tapToClick;p.longPressRightClick=!!p.longPressRightClick;p.touchDrag=!!p.touchDrag;return p}
+function loadControllerPreferences(){let raw=nativeCall('loadControllerPreferences');if(!raw){try{raw=localStorage.getItem(INPUT_PREF_KEY)}catch{}}try{return normalizeControllerPreferences(JSON.parse(raw||'{}'))}catch{return {...defaultControllerPreferences}}}
+let controllerPreferences=loadControllerPreferences();
+function persistControllerPreferences(){controllerPreferences=normalizeControllerPreferences(controllerPreferences);const raw=JSON.stringify(controllerPreferences);try{localStorage.setItem(INPUT_PREF_KEY,raw)}catch{}nativeCall('saveControllerPreferences',raw);applyControllerPreferences()}
+function applyControllerPreferences(){document.documentElement.dataset.accent=controllerPreferences.accent;document.documentElement.dataset.density=controllerPreferences.density;document.documentElement.style.setProperty('--floating-pad-scale',String(controllerPreferences.floatingPadSize/100));document.documentElement.style.setProperty('--floating-pad-opacity',String(controllerPreferences.floatingPadOpacity/100));}
+function pointerDelta(dx,dy){let factor=1;const magnitude=Math.hypot(dx,dy);if(controllerPreferences.pointerAcceleration==='fast')factor=1.65;else if(controllerPreferences.pointerAcceleration==='adaptive')factor=magnitude>14?1.65:magnitude>6?1.3:1;const scale=controllerPreferences.pointerSpeed*factor;const fx=dx*scale+pointerRemainder.x,fy=dy*scale+pointerRemainder.y;const ox=Math.trunc(fx),oy=Math.trunc(fy);pointerRemainder.x=fx-ox;pointerRemainder.y=fy-oy;return{dx:ox,dy:oy}}
+function scrollAmount(type,delta){if(type==='wheel'){const sign=controllerPreferences.verticalScrollDirection==='natural'?-1:1;return Math.round(delta*controllerPreferences.verticalScrollSpeed*sign)}const sign=controllerPreferences.horizontalScrollDirection==='natural'?1:-1;return Math.round(delta*controllerPreferences.horizontalScrollSpeed*sign)}
+applyControllerPreferences();
 function haptic(ms=18){nativeCall('haptic',ms);try{navigator.vibrate?.(ms)}catch{}}
 function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
 function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
@@ -58,7 +69,7 @@ function setSessionModeUI(mode){
   sessionMode=mode;
   $$('[data-session-mode],[data-mobile-session-mode]').forEach(x=>x.classList.toggle('active',(x.dataset.sessionMode||x.dataset.mobileSessionMode)===mode));
   const notice=$('#modeNotice');
-  notice.innerHTML=mode==='pointer'?'<strong>Guide Pointer</strong> · independent from the Windows system cursor':'<strong>Control</strong> · you own the single shared Windows system cursor';
+  notice.innerHTML=mode==='pointer'?'<strong>Guide Pointer</strong> · independent overlay; clicks create guidance pulses only':'<strong>Control</strong> · you own the one native Windows cursor; the coloured arrow is hidden';
   updateTools();
 }
 async function setSessionMode(mode,notify=true){
@@ -77,11 +88,13 @@ function setInputMode(mode,notify=true){
 }
 function setFloatingPad(show,notify=true){floatingPadVisible=show;const pad=$('#floatingPad');if(!pad)return;pad.classList.toggle('hidden-pad',!show||inputMode!=='touchscreen');if(notify)showGesture(show?'Floating touchpad shown':'Floating touchpad hidden')}
 function installFloatingPadDrag(){
-  const pad=$('#floatingPad'),head=pad?.querySelector('.floating-pad-head');if(!pad||!head)return;let drag=null;
+  const pad=$('#floatingPad'),head=pad?.querySelector('.floating-pad-head');if(!pad||!head)return;let drag=null,raf=0,next=null;
+  try{const saved=JSON.parse(localStorage.getItem(FLOATING_POS_KEY)||'null');if(saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y)){pad.style.left=`${saved.x}px`;pad.style.top=`${saved.y}px`;pad.style.right='auto';pad.style.bottom='auto'}}catch{}
+  const apply=()=>{raf=0;if(!next)return;const parent=pad.offsetParent||$('#viewerStage'),pr=parent.getBoundingClientRect(),visual=pad.getBoundingClientRect(),w=visual.width,h=visual.height;const x=clamp(next.clientX-pr.left-drag.dx,8,Math.max(8,pr.width-w-8)),y=clamp(next.clientY-pr.top-drag.dy,62,Math.max(62,pr.height-h-74));pad.style.left=`${x}px`;pad.style.top=`${y}px`;pad.style.right='auto';pad.style.bottom='auto';next=null};
   head.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=pad.getBoundingClientRect();drag={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top};head.setPointerCapture?.(e.pointerId);e.preventDefault()});
-  head.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const w=pad.offsetWidth,h=pad.offsetHeight;const x=clamp(e.clientX-drag.dx,6,innerWidth-w-6),y=clamp(e.clientY-drag.dy,70,innerHeight-h-76);pad.style.left=`${x}px`;pad.style.top=`${y}px`;pad.style.right='auto';pad.style.bottom='auto'});
-  const stop=e=>{if(drag&&(!e||e.pointerId===drag.id))drag=null};head.addEventListener('pointerup',stop);head.addEventListener('pointercancel',stop);
-  $('#pinFloatingPad').onclick=()=>{pad.style.left='';pad.style.top='';pad.style.right='';pad.style.bottom='';showGesture('Floating pad reset')};
+  head.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;next=e;if(!raf)raf=requestAnimationFrame(apply)});
+  const stop=e=>{if(!drag||e&&e.pointerId!==drag.id)return;if(next)apply();const x=parseFloat(pad.style.left),y=parseFloat(pad.style.top);if(Number.isFinite(x)&&Number.isFinite(y))try{localStorage.setItem(FLOATING_POS_KEY,JSON.stringify({x,y}))}catch{}drag=null};head.addEventListener('pointerup',stop);head.addEventListener('pointercancel',stop);
+  $('#pinFloatingPad').onclick=()=>{pad.style.left='';pad.style.top='';pad.style.right='';pad.style.bottom='';try{localStorage.removeItem(FLOATING_POS_KEY)}catch{}showGesture('Floating pad reset')};
 }
 installFloatingPadDrag();
 
@@ -122,7 +135,8 @@ $('#zoomIn').onclick=()=>zoomAt(1.2);$('#zoomOut').onclick=()=>zoomAt(1/1.2);$('
 function canvasPoint(clientX,clientY,allowOutside=false){const r=$('#screen').getBoundingClientRect();if(!allowOutside&&(clientX<r.left||clientX>r.right||clientY<r.top||clientY>r.bottom))return null;return{x:clamp((clientX-r.left)/r.width,0,1),y:clamp((clientY-r.top)/r.height,0,1)}}
 
 function rawSend(evt){if(!connected)return Promise.resolve();return req('/api/remote/input',{method:'POST',body:JSON.stringify(evt)}).catch(e=>{if(!/switch to Control/.test(e.message))showGesture(e.message)})}
-function queueMove(evt){pendingMove=evt;if(moveBusy)return;moveBusy=true;(async()=>{while(pendingMove&&connected){const current=pendingMove;pendingMove=null;await rawSend(current);await sleep(isMobile?20:14)}moveBusy=false})()}
+function queueMove(evt){if(evt.type==='move_rel'&&pendingMove?.type==='move_rel'){pendingMove.dx=clamp(pendingMove.dx+evt.dx,-5000,5000);pendingMove.dy=clamp(pendingMove.dy+evt.dy,-5000,5000)}else pendingMove=evt;if(moveBusy)return;moveBusy=true;(async()=>{while(pendingMove&&connected){const current=pendingMove;pendingMove=null;await rawSend(current)}moveBusy=false})()}
+function queueScroll(type,delta){pendingScroll[type]=clamp((pendingScroll[type]||0)+delta,-2400,2400);if(scrollBusy)return;scrollBusy=true;(async()=>{while(connected&&(pendingScroll.wheel||pendingScroll.hwheel)){for(const t of ['wheel','hwheel']){const value=pendingScroll[t];if(!value)continue;pendingScroll[t]=0;await rawSend({type:t,delta:value})}}scrollBusy=false})()}
 async function flushMove(){while(moveBusy||pendingMove)await sleep(5)}
 async function button(buttonName,down){await flushMove();return rawSend({type:'button',button:buttonName,down})}
 async function click(buttonName='left',count=1){
@@ -139,19 +153,19 @@ function bindRelativePad(element,{tap=true}={}){
   element.addEventListener('contextmenu',e=>e.preventDefault());
   element.addEventListener('pointerdown',e=>{
     if(!connected)return;element.setPointerCapture?.(e.pointerId);points.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(points.size===1){gesture={count:1,start:{x:e.clientX,y:e.clientY},last:{x:e.clientX,y:e.clientY},started:performance.now(),moved:false,dragging:false};longFired=false;longTimer=setTimeout(async()=>{if(!gesture||gesture.moved||points.size!==1)return;longFired=true;await click('right');showGesture(sessionMode==='pointer'?'Guide pointer highlighted':'Right click')},650)}
+    if(points.size===1){gesture={count:1,start:{x:e.clientX,y:e.clientY},last:{x:e.clientX,y:e.clientY},started:performance.now(),moved:false,dragging:false};longFired=false;longTimer=setTimeout(async()=>{if(!gesture||gesture.moved||points.size!==1)return;if(!controllerPreferences.longPressRightClick)return;longFired=true;await click('right');showGesture(sessionMode==='pointer'?'Guide pointer highlighted':'Right click')},650)}
     else{clearTimeout(longTimer);const values=[...points.values()];gesture={count:points.size,startMid:midpoint(values[0],values[1]),lastMid:midpoint(values[0],values[1]),started:performance.now(),totalX:0,totalY:0}}
   });
   element.addEventListener('pointermove',e=>{
     if(!points.has(e.pointerId)||!gesture)return;points.set(e.pointerId,{x:e.clientX,y:e.clientY});const values=[...points.values()];
-    if(points.size===1&&gesture.count===1){const cur=values[0],dx=cur.x-gesture.last.x,dy=cur.y-gesture.last.y;if(Math.hypot(cur.x-gesture.start.x,cur.y-gesture.start.y)>8){gesture.moved=true;clearTimeout(longTimer)}if(dx||dy)queueMove({type:'move_rel',dx:Math.round(dx*1.55),dy:Math.round(dy*1.55)});gesture.last=cur;return}
-    if(points.size===2){const mid=midpoint(values[0],values[1]),dx=mid.x-gesture.lastMid.x,dy=mid.y-gesture.lastMid.y;gesture.totalX+=dx;gesture.totalY+=dy;if(sessionMode==='control'){if(Math.abs(dy)>3)rawSend({type:'wheel',delta:Math.round(-dy*16)});if(Math.abs(dx)>3)rawSend({type:'hwheel',delta:Math.round(dx*16)})}gesture.lastMid=mid;return}
+    if(points.size===1&&gesture.count===1){const cur=values[0],dx=cur.x-gesture.last.x,dy=cur.y-gesture.last.y;if(Math.hypot(cur.x-gesture.start.x,cur.y-gesture.start.y)>8){gesture.moved=true;clearTimeout(longTimer)}if(dx||dy){const moved=pointerDelta(dx,dy);if(moved.dx||moved.dy)queueMove({type:'move_rel',...moved})};gesture.last=cur;return}
+    if(points.size===2){const mid=midpoint(values[0],values[1]),dx=mid.x-gesture.lastMid.x,dy=mid.y-gesture.lastMid.y;gesture.totalX+=dx;gesture.totalY+=dy;if(sessionMode==='control'){if(Math.abs(dy)>2)queueScroll('wheel',scrollAmount('wheel',dy));if(Math.abs(dx)>2)queueScroll('hwheel',scrollAmount('hwheel',dx))}gesture.lastMid=mid;return}
     if(points.size>=3){const avg={x:values.reduce((a,v)=>a+v.x,0)/values.length,y:values.reduce((a,v)=>a+v.y,0)/values.length};if(!gesture.lastAvg)gesture.lastAvg=avg;gesture.totalX+=(avg.x-gesture.lastAvg.x);gesture.totalY+=(avg.y-gesture.lastAvg.y);gesture.lastAvg=avg}
   });
   element.addEventListener('pointerup',async e=>{
     if(!points.has(e.pointerId))return;points.delete(e.pointerId);clearTimeout(longTimer);
     if(points.size)return;
-    if(gesture?.count===1&&!gesture.moved&&!longFired&&tap&&performance.now()-gesture.started<560){const now={time:performance.now(),x:e.clientX,y:e.clientY};const dbl=lastTap&&now.time-lastTap.time<360&&distance(now,lastTap)<36;lastTap=dbl?null:now;await click('left',dbl?2:1)}
+    if(gesture?.count===1&&!gesture.moved&&!longFired&&tap&&controllerPreferences.tapToClick&&performance.now()-gesture.started<560){const now={time:performance.now(),x:e.clientX,y:e.clientY};const dbl=lastTap&&now.time-lastTap.time<360&&distance(now,lastTap)<36;lastTap=dbl?null:now;await click('left',dbl?2:1)}
     else if(gesture&&gesture.count>=3){handleThreeFingerGesture(gesture.totalX||0,gesture.totalY||0)}
     reset();
   });
@@ -165,31 +179,31 @@ function handleThreeFingerGesture(dx,dy){
 }
 
 // Direct touchscreen / desktop interaction on the remote screen.
-const stage=$('#viewerStage');const stagePointers=new Map();let stageGesture=null,stageLongTimer=null,stageLongFired=false;
+const stage=$('#viewerStage');new ResizeObserver(()=>{if(hasFrame&&viewScale<=fitScale*1.08)fitCanvas()}).observe(stage);const stagePointers=new Map();let stageGesture=null,stageLongTimer=null,stageLongFired=false;
 stage.addEventListener('contextmenu',e=>{e.preventDefault();const p=canvasPoint(e.clientX,e.clientY);if(p){queueMove({type:'move_abs',...p});sessionMode==='pointer'?rawSend({type:'pulse'}):click('right')}});
-stage.addEventListener('wheel',e=>{if(!connected)return;e.preventDefault();if(e.ctrlKey){zoomAt(e.deltaY<0?1.12:1/1.12,e.clientX-stageRect().left,e.clientY-stageRect().top);return}if(sessionMode==='control'){if(Math.abs(e.deltaX)>Math.abs(e.deltaY))rawSend({type:'hwheel',delta:e.deltaX>0?120:-120});else rawSend({type:'wheel',delta:e.deltaY>0?-120:120})}},{passive:false});
+stage.addEventListener('wheel',e=>{if(!connected)return;e.preventDefault();if(e.ctrlKey){zoomAt(e.deltaY<0?1.12:1/1.12,e.clientX-stageRect().left,e.clientY-stageRect().top);return}if(sessionMode==='control'){if(Math.abs(e.deltaX)>Math.abs(e.deltaY))queueScroll('hwheel',scrollAmount('hwheel',Math.sign(e.deltaX)*7.5));else queueScroll('wheel',scrollAmount('wheel',Math.sign(e.deltaY)*7.5))}},{passive:false});
 stage.addEventListener('pointerdown',e=>{
   if(!connected||!hasFrame||inputMode!=='touchscreen')return;if(e.target.closest('.floating-touchpad,.viewport-tools,.participant-bar'))return;
   stage.setPointerCapture?.(e.pointerId);stagePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});clearTimeout(stageLongTimer);stageLongFired=false;
-  if(stagePointers.size===1){const norm=canvasPoint(e.clientX,e.clientY);if(!norm)return;stageGesture={count:1,start:{x:e.clientX,y:e.clientY},last:{x:e.clientX,y:e.clientY},normStart:norm,started:performance.now(),moved:false,dragging:false};if(sessionMode==='pointer')queueMove({type:'move_abs',...norm});stageLongTimer=setTimeout(async()=>{if(!stageGesture||stageGesture.moved)return;stageLongFired=true;const p=canvasPoint(stageGesture.last.x,stageGesture.last.y)||stageGesture.normStart;await flushMove();await rawSend({type:'move_abs',...p});await click('right')},650)}
+  if(stagePointers.size===1){const norm=canvasPoint(e.clientX,e.clientY);if(!norm)return;stageGesture={count:1,start:{x:e.clientX,y:e.clientY},last:{x:e.clientX,y:e.clientY},normStart:norm,started:performance.now(),moved:false,dragging:false};if(sessionMode==='pointer')queueMove({type:'move_abs',...norm});stageLongTimer=setTimeout(async()=>{if(!stageGesture||stageGesture.moved)return;if(!controllerPreferences.longPressRightClick)return;stageLongFired=true;const p=canvasPoint(stageGesture.last.x,stageGesture.last.y)||stageGesture.normStart;await flushMove();await rawSend({type:'move_abs',...p});await click('right')},650)}
   else{clearTimeout(stageLongTimer);const vals=[...stagePointers.values()];stageGesture={count:stagePointers.size,startDist:distance(vals[0],vals[1]),startScale:viewScale,startPanX:panX,startPanY:panY,startMid:midpoint(vals[0],vals[1]),lastMid:midpoint(vals[0],vals[1]),lastAvgY:(vals[0].y+vals[1].y)/2,totalX:0,totalY:0}}
 });
 stage.addEventListener('pointermove',e=>{
   if(!stagePointers.has(e.pointerId)||!stageGesture||inputMode!=='touchscreen')return;stagePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});const vals=[...stagePointers.values()];
-  if(stagePointers.size===1&&stageGesture.count===1){const g=stageGesture,cur=vals[0],total=distance(cur,g.start);if(total>(isMobile?16:5)){g.moved=true;clearTimeout(stageLongTimer)}const norm=canvasPoint(cur.x,cur.y,true);if(!norm)return;if(sessionMode==='control'){if(!g.dragging&&total>(isMobile?24:8)){g.dragging=true;(async()=>{await flushMove();await rawSend({type:'move_abs',...g.normStart});await button('left',true);queueMove({type:'move_abs',...norm})})()}else if(g.dragging)queueMove({type:'move_abs',...norm});else queueMove({type:'move_abs',...norm})}else queueMove({type:'move_abs',...norm});g.last=cur;return}
-  if(stagePointers.size===2){const mid=midpoint(vals[0],vals[1]),dist=distance(vals[0],vals[1]),ratio=dist/Math.max(1,stageGesture.startDist);const rect=stageRect();if(Math.abs(ratio-1)>.04){const desired=clamp(stageGesture.startScale*ratio,fitScale*.7,Math.max(fitScale*5,2.5));const localX=(stageGesture.startMid.x-rect.left-stageGesture.startPanX)/stageGesture.startScale;const localY=(stageGesture.startMid.y-rect.top-stageGesture.startPanY)/stageGesture.startScale;viewScale=desired;panX=mid.x-rect.left-localX*desired;panY=mid.y-rect.top-localY*desired;applyCanvasTransform()}else if(sessionMode==='control'){const dx=mid.x-stageGesture.lastMid.x,dy=mid.y-stageGesture.lastMid.y;if(Math.abs(dy)>4)rawSend({type:'wheel',delta:Math.round(-dy*15)});if(Math.abs(dx)>4)rawSend({type:'hwheel',delta:Math.round(dx*15)})}stageGesture.lastMid=mid;return}
+  if(stagePointers.size===1&&stageGesture.count===1){const g=stageGesture,cur=vals[0],total=distance(cur,g.start);if(total>(isMobile?16:5)){g.moved=true;clearTimeout(stageLongTimer)}const norm=canvasPoint(cur.x,cur.y,true);if(!norm)return;if(sessionMode==='control'){if(controllerPreferences.touchDrag&&!g.dragging&&total>(isMobile?24:8)){g.dragging=true;(async()=>{await flushMove();await rawSend({type:'move_abs',...g.normStart});await button('left',true);queueMove({type:'move_abs',...norm})})()}else if(g.dragging)queueMove({type:'move_abs',...norm});else queueMove({type:'move_abs',...norm})}else queueMove({type:'move_abs',...norm});g.last=cur;return}
+  if(stagePointers.size===2){const mid=midpoint(vals[0],vals[1]),dist=distance(vals[0],vals[1]),ratio=dist/Math.max(1,stageGesture.startDist);const rect=stageRect();if(Math.abs(ratio-1)>.04){const desired=clamp(stageGesture.startScale*ratio,fitScale*.7,Math.max(fitScale*5,2.5));const localX=(stageGesture.startMid.x-rect.left-stageGesture.startPanX)/stageGesture.startScale;const localY=(stageGesture.startMid.y-rect.top-stageGesture.startPanY)/stageGesture.startScale;viewScale=desired;panX=mid.x-rect.left-localX*desired;panY=mid.y-rect.top-localY*desired;applyCanvasTransform()}else if(sessionMode==='control'){const dx=mid.x-stageGesture.lastMid.x,dy=mid.y-stageGesture.lastMid.y;if(Math.abs(dy)>3)queueScroll('wheel',scrollAmount('wheel',dy));if(Math.abs(dx)>3)queueScroll('hwheel',scrollAmount('hwheel',dx))}stageGesture.lastMid=mid;return}
   if(stagePointers.size>=3){const avg={x:vals.reduce((a,v)=>a+v.x,0)/vals.length,y:vals.reduce((a,v)=>a+v.y,0)/vals.length};if(!stageGesture.lastAvg)stageGesture.lastAvg=avg;stageGesture.totalX+=(avg.x-stageGesture.lastAvg.x);stageGesture.totalY+=(avg.y-stageGesture.lastAvg.y);stageGesture.lastAvg=avg}
 });
 stage.addEventListener('pointerup',async e=>{
   if(!stagePointers.has(e.pointerId))return;stagePointers.delete(e.pointerId);clearTimeout(stageLongTimer);if(stagePointers.size)return;const g=stageGesture;stageGesture=null;if(!g||stageLongFired)return;
   if(g.count>=3){handleThreeFingerGesture(g.totalX||0,g.totalY||0);return}
   if(g.dragging){await flushMove();await button('left',false);return}
-  if(g.count===1&&!g.moved&&performance.now()-g.started<560){const now={time:performance.now(),x:e.clientX,y:e.clientY};const dbl=lastTap&&now.time-lastTap.time<360&&distance(now,lastTap)<36;lastTap=dbl?null:now;const p=canvasPoint(e.clientX,e.clientY)||g.normStart;await flushMove();await rawSend({type:'move_abs',...p});await click('left',dbl?2:1)}
+  if(g.count===1&&!g.moved&&controllerPreferences.tapToClick&&performance.now()-g.started<560){const now={time:performance.now(),x:e.clientX,y:e.clientY};const dbl=lastTap&&now.time-lastTap.time<360&&distance(now,lastTap)<36;lastTap=dbl?null:now;const p=canvasPoint(e.clientX,e.clientY)||g.normStart;await flushMove();await rawSend({type:'move_abs',...p});await click('left',dbl?2:1)}
 });
 stage.addEventListener('pointercancel',()=>{stagePointers.clear();clearTimeout(stageLongTimer);if(stageGesture?.dragging&&sessionMode==='control')button('left',false);stageGesture=null});
 
 bindRelativePad($('#virtualTrackpad'));bindRelativePad($('#floatingPadSurface'));
-function bindScrollRail(el,type){if(!el)return;let last=null;el.addEventListener('pointerdown',e=>{last=type==='wheel'?e.clientY:e.clientX;el.setPointerCapture?.(e.pointerId)});el.addEventListener('pointermove',e=>{if(last===null||sessionMode!=='control')return;const cur=type==='wheel'?e.clientY:e.clientX,delta=cur-last;if(Math.abs(delta)>2){rawSend({type,delta:Math.round((type==='wheel'?-delta:delta)*18)});last=cur}});['pointerup','pointercancel'].forEach(n=>el.addEventListener(n,()=>last=null))}
+function bindScrollRail(el,type){if(!el)return;let last=null;el.addEventListener('pointerdown',e=>{last=type==='wheel'?e.clientY:e.clientX;el.setPointerCapture?.(e.pointerId)});el.addEventListener('pointermove',e=>{if(last===null||sessionMode!=='control')return;const cur=type==='wheel'?e.clientY:e.clientX,delta=cur-last;if(Math.abs(delta)>1.5){queueScroll(type,scrollAmount(type,delta));last=cur}});['pointerup','pointercancel'].forEach(n=>el.addEventListener(n,()=>last=null))}
 bindScrollRail($('#verticalScroll'),'wheel');bindScrollRail($('#horizontalScroll'),'hwheel');
 
 $$('[data-session-mode]').forEach(b=>b.onclick=()=>setSessionMode(b.dataset.sessionMode));$$('[data-mobile-session-mode]').forEach(b=>b.onclick=()=>setSessionMode(b.dataset.mobileSessionMode));
@@ -203,6 +217,15 @@ const hiddenInput=$('#hiddenInput');function openKeyboard(){if(sessionMode!=='co
 $('#keyboardBtn').onclick=openKeyboard;$('#mobileKeyboard').onclick=openKeyboard;$('#sheetKeyboard').onclick=()=>{closeMore();openKeyboard()};
 hiddenInput.addEventListener('input',()=>{if(hiddenInput.value){rawSend({type:'text',text:hiddenInput.value});hiddenInput.value=''}});hiddenInput.addEventListener('keydown',e=>{if([8,9,13,27,32,37,38,39,40,46].includes(e.keyCode)){e.preventDefault();sendKey(e.keyCode)}});
 document.addEventListener('keydown',e=>{if(!connected||document.activeElement===hiddenInput||!$('#clipModal').classList.contains('hidden'))return;if(e.key.length===1){if(sessionMode==='control'){rawSend({type:'text',text:e.key});e.preventDefault()}}else if([8,9,13,27,32,37,38,39,40,46].includes(e.keyCode)){sendKey(e.keyCode);e.preventDefault()}});
+
+const prefModal=$('#inputPreferencesModal');
+function renderInputPreferences(){const p=controllerPreferences;$('#pointerSpeed').value=p.pointerSpeed;$('#pointerSpeedValue').textContent=`${Number(p.pointerSpeed).toFixed(1)}×`;$('#pointerAcceleration').value=p.pointerAcceleration;$('#tapToClick').checked=p.tapToClick;$('#longPressRightClick').checked=p.longPressRightClick;$('#touchDrag').checked=p.touchDrag;$('#verticalScrollSpeed').value=p.verticalScrollSpeed;$('#verticalScrollValue').textContent=`${p.verticalScrollSpeed}×`;$('#verticalScrollDirection').value=p.verticalScrollDirection;$('#horizontalScrollSpeed').value=p.horizontalScrollSpeed;$('#horizontalScrollValue').textContent=`${p.horizontalScrollSpeed}×`;$('#horizontalScrollDirection').value=p.horizontalScrollDirection;$('#floatingPadSize').value=p.floatingPadSize;$('#floatingPadSizeValue').textContent=`${p.floatingPadSize}%`;$('#floatingPadOpacity').value=p.floatingPadOpacity;$('#floatingPadOpacityValue').textContent=`${p.floatingPadOpacity}%`;$('#controllerAccent').value=p.accent;$('#controllerDensity').value=p.density}
+function openInputPreferences(){renderInputPreferences();prefModal.classList.remove('hidden')}
+function closeInputPreferences(){prefModal.classList.add('hidden')}
+function readInputPreferences(){controllerPreferences=normalizeControllerPreferences({pointerSpeed:Number($('#pointerSpeed').value),pointerAcceleration:$('#pointerAcceleration').value,tapToClick:$('#tapToClick').checked,longPressRightClick:$('#longPressRightClick').checked,touchDrag:$('#touchDrag').checked,verticalScrollSpeed:Number($('#verticalScrollSpeed').value),verticalScrollDirection:$('#verticalScrollDirection').value,horizontalScrollSpeed:Number($('#horizontalScrollSpeed').value),horizontalScrollDirection:$('#horizontalScrollDirection').value,floatingPadSize:Number($('#floatingPadSize').value),floatingPadOpacity:Number($('#floatingPadOpacity').value),accent:$('#controllerAccent').value,density:$('#controllerDensity').value})}
+$('#inputPreferencesBtn').onclick=openInputPreferences;$('#sheetPreferences').onclick=()=>{closeMore();openInputPreferences()};$('#closeInputPreferences').onclick=closeInputPreferences;prefModal.onclick=e=>{if(e.target===prefModal)closeInputPreferences()};
+['pointerSpeed','verticalScrollSpeed','horizontalScrollSpeed','floatingPadSize','floatingPadOpacity'].forEach(id=>$('#'+id).addEventListener('input',()=>{readInputPreferences();renderInputPreferences();applyControllerPreferences()}));
+$('#saveInputPreferences').onclick=()=>{readInputPreferences();persistControllerPreferences();closeInputPreferences();showGesture('Controller preferences saved')};$('#resetInputPreferences').onclick=()=>{controllerPreferences={...defaultControllerPreferences};persistControllerPreferences();renderInputPreferences();showGesture('Defaults restored')};
 
 function openClipboard(){$('#clipModal').classList.remove('hidden')}function closeClipboard(){$('#clipModal').classList.add('hidden')}
 $('#clipBtn').onclick=openClipboard;$('#sheetClip').onclick=()=>{closeMore();openClipboard()};$('#clipClose').onclick=closeClipboard;
