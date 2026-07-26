@@ -6,5 +6,5 @@ $env:GOOS = "windows"
 $env:GOARCH = "amd64"
 $env:CGO_ENABLED = "0"
 go test ./...
-go build -trimpath -ldflags "-s -w -H=windowsgui" -o "dist/LCTRemoteAssist-BrowserShell-v0.5.0.exe" ./cmd/lctremote
-Get-FileHash "dist/LCTRemoteAssist-BrowserShell-v0.5.0.exe" -Algorithm SHA256
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o "dist/LCTRemoteAssist-Collaborative-v0.6.0.exe" ./cmd/lctremote
+Get-FileHash "dist/LCTRemoteAssist-Collaborative-v0.6.0.exe" -Algorithm SHA256

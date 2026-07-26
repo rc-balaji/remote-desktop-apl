@@ -1,17 +1,147 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LCT Remote Assist</title><link rel="stylesheet" href="/assets/styles.css"></head>
-<body><div class="app">
-<header class="topbar"><div class="brand"><div class="logo">L</div><div class="brand-copy"><strong>LCT Remote Assist</strong><small>BrowserShell Engine</small></div></div>
-<nav class="nav"><button class="active" data-page="home">⌁ <span>New session</span></button><button data-page="sessions">◉ <span>Sessions</span></button><button data-page="permissions">◆ <span>Permissions</span></button><button data-page="diagnostics">▦ <span>Diagnostics</span></button></nav>
-<div id="statusPill" class="status-pill off"><span class="dot"></span><span>Receiving paused</span></div></header>
-<main class="container">
-<section id="page-home" class="page active"><div class="hero"><div><h1>Remote support without a frozen UI.</h1><p>The desktop shell is rendered by Edge/Chrome. Capture and networking run outside the UI process. This build is for trusted LAN/VPN use.</p></div><div class="hero-actions"><button id="shutdownBtn" class="btn secondary">Exit engine</button><button id="hostToggle" class="btn primary">Start receiving</button></div></div>
-<div class="grid"><div class="stack"><article class="card"><div class="card-head"><div><h2>Share this connection</h2><p>Every incoming session still requires visible Windows approval.</p></div><span id="activeBadge" class="badge">Paused</span></div><div class="card-body">
-<div class="connection-box"><div class="field"><label>Direct address</label><div class="input-row"><input id="address" class="input readonly mono" readonly><button class="btn secondary small" data-copy="address">Copy</button></div></div><div class="field"><label>One-time PIN</label><div class="input-row"><input id="pin" class="input readonly pin mono" readonly><button class="btn secondary small" data-copy="pin">Copy</button></div></div></div>
-<div class="device-strip"><div class="metric"><span>Device ID</span><strong id="deviceId" class="mono">—</strong></div><div class="metric"><span>Active sessions</span><strong id="sessionCount">0</strong></div><div class="metric"><span>Engine state</span><strong id="engineState">Healthy</strong></div></div></div></article>
-<article class="card"><div class="card-head"><div><h2>Recent activity</h2><p>Connection and security events are kept locally.</p></div></div><div class="card-body"><div id="homeLog" class="log"></div></div></article></div>
-<div class="stack"><article class="card"><div class="card-head"><div><h2>Host permissions</h2><p>Changes apply immediately to active sessions.</p></div></div><div class="card-body" id="permissionCard"></div></article>
-<article class="card"><div class="card-head"><div><h2>Live performance</h2><p>Latest-frame-only media pipeline.</p></div></div><div class="card-body"><div class="device-strip" style="grid-template-columns:1fr 1fr"><div class="metric"><span>Capture FPS</span><strong id="fps">0</strong></div><div class="metric"><span>Capture time</span><strong><span id="captureMs">0</span> ms</strong></div></div></div></article></div></div></section>
-<section id="page-sessions" class="page"><div class="hero"><div><h1>Active sessions</h1><p>Review every currently approved controller and disconnect it instantly.</p></div></div><article class="card"><div class="card-body"><div id="sessionList" class="session-list"></div></div></article></section>
-<section id="page-permissions" class="page"><div class="hero"><div><h1>Permission controls</h1><p>No unattended access, no hidden mode, and no silent elevation.</p></div></div><article class="card"><div class="card-body" id="permissionPage"></div></article></section>
-<section id="page-diagnostics" class="page"><div class="hero"><div><h1>Engine diagnostics</h1><p>Use these metrics when testing stability over longer sessions.</p></div></div><div class="diagnostics"><div class="diag"><span>Capture FPS</span><strong id="diagFps">0</strong></div><div class="diag"><span>Capture time</span><strong><span id="diagMs">0</span> ms</strong></div><div class="diag"><span>Frame sequence</span><strong id="diagSeq">0</strong></div><div class="diag"><span>Uptime</span><strong id="diagUptime">0m</strong></div></div><article class="card" style="margin-top:20px"><div class="card-head"><div><h2>Engine log</h2><p>Stored in the local application-data directory.</p></div></div><div class="card-body"><div id="fullLog" class="log"></div></div></article></section>
-</main></div><div id="toast" class="toast"></div><script src="/assets/host.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LCT Remote Assist</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body class="host-body">
+<div class="desktop-app">
+  <header class="appbar">
+    <div class="brand-lockup">
+      <div class="brand-mark"><span>L</span></div>
+      <div><strong>LCT Remote Assist</strong><small>Collaborative Edition</small></div>
+    </div>
+    <nav class="topnav" aria-label="Primary">
+      <button class="nav-item active" data-page="home"><span class="nav-icon">⌂</span><span>Home</span></button>
+      <button class="nav-item" data-page="connect"><span class="nav-icon">↗</span><span>Connect</span></button>
+      <button class="nav-item" data-page="receive"><span class="nav-icon">↓</span><span>Receive</span></button>
+      <button class="nav-item" data-page="sessions"><span class="nav-icon">◎</span><span>Sessions</span><span id="navSessionCount" class="nav-count hidden">0</span></button>
+      <button class="nav-item" data-page="files"><span class="nav-icon">▱</span><span>Files</span></button>
+      <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span>Settings</span></button>
+    </nav>
+    <div class="appbar-actions">
+      <button id="commandBtn" class="icon-button" title="Quick connect (Ctrl+K)">⌕</button>
+      <div id="statusPill" class="status-chip paused"><span class="status-dot"></span><span>Receiving paused</span></div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section id="page-home" class="page active">
+      <div class="welcome-row">
+        <div>
+          <span class="eyebrow">REMOTE WORKSPACE</span>
+          <h1>Connect, collaborate, and support.</h1>
+          <p>Use one desktop app to control another PC, receive support, manage participant cursors, and exchange files.</p>
+        </div>
+        <div class="health-card"><span class="health-ring"></span><div><small>Engine health</small><strong id="engineState">Responsive</strong></div><span id="uptimeHome" class="health-meta">0m uptime</span></div>
+      </div>
+
+      <div class="primary-actions">
+        <button class="journey-card connect-journey" data-go="connect">
+          <div class="journey-icon">↗</div>
+          <div><span class="journey-label">CONTROL ANOTHER COMPUTER</span><h2>Start a PC-to-PC session</h2><p>Enter the remote address and PIN, then open a dedicated controller window.</p></div>
+          <span class="journey-arrow">→</span>
+        </button>
+        <button class="journey-card receive-journey" data-go="receive">
+          <div class="journey-icon">↓</div>
+          <div><span class="journey-label">SHARE THIS COMPUTER</span><h2>Let someone connect</h2><p>Generate a one-time PIN and approve every incoming request on this PC.</p></div>
+          <span class="journey-arrow">→</span>
+        </button>
+      </div>
+
+      <div class="dashboard-grid">
+        <article class="panel quick-connect-panel">
+          <div class="panel-head"><div><span class="panel-kicker">QUICK CONNECT</span><h3>Connect without leaving Home</h3></div><button class="text-button" data-go="connect">Advanced options</button></div>
+          <div class="quick-connect-row">
+            <div class="address-composer"><span class="composer-icon">⌁</span><input id="homeRemoteAddress" placeholder="192.168.1.25:45911" autocomplete="off"><button id="pasteHomeAddress" class="mini-action">Paste</button></div>
+            <button id="homeConnectBtn" class="primary-button">Open controller</button>
+          </div>
+          <div id="recentConnections" class="recent-strip"></div>
+        </article>
+
+        <article class="panel live-panel">
+          <div class="panel-head"><div><span class="panel-kicker">LIVE STATUS</span><h3>This device</h3></div><span id="homeReceiveBadge" class="soft-badge">Paused</span></div>
+          <div class="metric-grid">
+            <div class="metric-tile"><span>Active sessions</span><strong id="homeSessionCount">0</strong><small>approved controllers</small></div>
+            <div class="metric-tile"><span>Capture rate</span><strong><span id="homeFps">0</span> FPS</strong><small><span id="homeCaptureMs">0</span> ms capture</small></div>
+          </div>
+          <button id="homeReceiveToggle" class="secondary-button wide">Start receiving</button>
+        </article>
+      </div>
+
+      <article class="panel activity-panel">
+        <div class="panel-head"><div><span class="panel-kicker">ACTIVITY</span><h3>Recent security and session events</h3></div><button class="text-button" data-go="settings">Open diagnostics</button></div>
+        <div id="homeLog" class="activity-list"></div>
+      </article>
+    </section>
+
+    <section id="page-connect" class="page">
+      <div class="section-heading"><div><span class="eyebrow">OUTGOING SESSION</span><h1>Connect to another computer</h1><p>This is the PC-to-PC controller flow. The remote computer must be receiving and will show a visible approval prompt.</p></div><span class="secure-callout">LAN / trusted VPN</span></div>
+      <div class="connect-layout">
+        <article class="panel connect-builder">
+          <div class="step-line"><span>1</span><div><strong>Choose the computer</strong><small>Use the direct address shown by the remote LCT Remote Assist app.</small></div></div>
+          <div class="form-grid single">
+            <label class="field-label"><span>Remote address</span><div class="input-shell"><span>⌁</span><input id="connectAddress" placeholder="192.168.1.25:45911" autocomplete="off"><button id="pasteConnectAddress" class="mini-action">Paste</button></div></label>
+          </div>
+          <div class="step-line"><span>2</span><div><strong>Prepare your controller</strong><small>The PIN is entered in the controller window after it opens.</small></div></div>
+          <div class="form-grid two">
+            <label class="field-label"><span>Your device name</span><input id="connectName" value="Windows desktop" maxlength="60"></label>
+            <label class="field-label"><span>Visual quality</span><select id="connectQuality"><option value="balanced">Balanced</option><option value="high">High detail</option><option value="data">Data saver</option></select></label>
+          </div>
+          <button id="launchControllerBtn" class="primary-button large">Open PC controller <span>→</span></button>
+          <p id="connectMessage" class="form-message"></p>
+        </article>
+        <aside class="experience-stack">
+          <article class="experience-card"><div class="experience-icon">✦</div><div><strong>Separate participant cursor</strong><p>Pointer mode shows your labelled cursor without taking over the host’s physical Windows cursor.</p></div></article>
+          <article class="experience-card"><div class="experience-icon">⌨</div><div><strong>Desktop-grade controls</strong><p>Use mouse, wheel, keyboard shortcuts, clipboard, file transfer, fullscreen, and zoom.</p></div></article>
+          <article class="experience-card"><div class="experience-icon">✓</div><div><strong>Visible consent</strong><p>The remote host must approve the session before the first frame is sent.</p></div></article>
+        </aside>
+      </div>
+      <article class="panel recent-panel"><div class="panel-head"><div><span class="panel-kicker">RECENT COMPUTERS</span><h3>Reconnect faster</h3></div><button id="clearRecents" class="text-button danger-text">Clear</button></div><div id="recentConnectionList" class="recent-list"></div></article>
+    </section>
+
+    <section id="page-receive" class="page">
+      <div class="section-heading"><div><span class="eyebrow">INCOMING SESSION</span><h1>Share this computer</h1><p>Start receiving, copy the address and one-time PIN, then approve the incoming controller on this PC.</p></div><button id="receiveToggle" class="primary-button">Start receiving</button></div>
+      <div class="receive-grid">
+        <article class="panel identity-panel">
+          <div class="receive-state"><span id="receivePulse" class="receive-pulse"></span><div><small>RECEIVER STATUS</small><strong id="receiveStateText">Paused</strong><p id="receiveStateDetail">Start receiving to create fresh connection credentials.</p></div></div>
+          <div class="credential-list">
+            <label><span>Direct address</span><div class="credential-row"><input id="address" readonly><button data-copy="address" class="copy-button">Copy</button></div></label>
+            <label><span>One-time PIN</span><div class="credential-row"><input id="pin" class="pin-value" readonly><button data-copy="pin" class="copy-button">Copy</button></div></label>
+            <label><span>Device ID</span><div class="credential-row"><input id="deviceId" readonly><button data-copy="deviceId" class="copy-button">Copy</button></div></label>
+          </div>
+          <div class="consent-banner"><span>◉</span><div><strong>Approval remains mandatory</strong><p>Knowing the PIN alone does not start a session. Windows shows a visible Yes/No request.</p></div></div>
+        </article>
+        <article class="panel permission-summary"><div class="panel-head"><div><span class="panel-kicker">SESSION CAPABILITIES</span><h3>What approved participants can do</h3></div><button class="text-button" data-go="settings">Edit</button></div><div id="receivePermissionSummary" class="capability-list"></div></article>
+      </div>
+    </section>
+
+    <section id="page-sessions" class="page">
+      <div class="section-heading"><div><span class="eyebrow">COLLABORATION</span><h1>Active sessions and cursors</h1><p>Every participant receives a unique colour and labelled cursor. Pointer mode never moves the physical Windows cursor.</p></div><div class="legend"><span><i class="legend-pointer"></i>Pointer</span><span><i class="legend-control"></i>Control</span></div></div>
+      <div id="sessionList" class="session-grid"></div>
+    </section>
+
+    <section id="page-files" class="page">
+      <div class="section-heading"><div><span class="eyebrow">FILE EXCHANGE</span><h1>Received files</h1><p>Approved incoming files are saved locally in a dedicated Downloads folder.</p></div><button id="openReceivedFolder" class="primary-button">Open received folder</button></div>
+      <article class="panel folder-panel"><div class="folder-visual">▱</div><div><small>SAVE LOCATION</small><strong id="receivedDirectory">—</strong><p>Existing files are never silently overwritten; a timestamp is added when names conflict.</p></div></article>
+      <article class="panel"><div class="panel-head"><div><span class="panel-kicker">TRANSFER ACTIVITY</span><h3>Recent file events</h3></div></div><div id="fileLog" class="activity-list"></div></article>
+    </section>
+
+    <section id="page-settings" class="page">
+      <div class="section-heading"><div><span class="eyebrow">CONTROL CENTER</span><h1>Permissions and diagnostics</h1><p>Control capabilities independently and inspect the background engine without blocking the desktop interface.</p></div><button id="shutdownBtn" class="danger-button">Exit engine</button></div>
+      <div class="settings-grid">
+        <article class="panel"><div class="panel-head"><div><span class="panel-kicker">HOST PERMISSIONS</span><h3>Session capabilities</h3></div></div><div id="permissionPage" class="settings-list"></div></article>
+        <article class="panel"><div class="panel-head"><div><span class="panel-kicker">ENGINE TELEMETRY</span><h3>Live diagnostics</h3></div></div><div class="diagnostic-grid"><div><span>Capture FPS</span><strong id="diagFps">0</strong></div><div><span>Capture time</span><strong><span id="diagMs">0</span> ms</strong></div><div><span>Frame sequence</span><strong id="diagSeq">0</strong></div><div><span>Uptime</span><strong id="diagUptime">0m</strong></div></div></article>
+      </div>
+      <article class="panel"><div class="panel-head"><div><span class="panel-kicker">ENGINE LOG</span><h3>Detailed local events</h3></div></div><div id="fullLog" class="activity-list dense"></div></article>
+    </section>
+  </main>
+</div>
+
+<div id="commandPalette" class="command-overlay hidden"><div class="command-card"><div class="command-search"><span>⌕</span><input id="commandAddress" placeholder="Connect to 192.168.1.25:45911"><kbd>Esc</kbd></div><div class="command-help">Press Enter to open a PC controller · Ctrl+K opens this from anywhere</div></div></div>
+<div id="toast" class="toast"></div>
+<script src="/assets/host.js"></script>
+</body>
+</html>

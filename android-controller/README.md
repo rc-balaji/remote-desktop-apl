@@ -1,12 +1,33 @@
-# LCT Remote Mobile v0.5
+# LCT Remote Mobile v0.6
 
-Android WebView companion for the LCT Remote Assist BrowserShell engine.
+Android controller companion for LCT Remote Assist Collaborative v0.6.
 
-1. Build the APK through the included GitHub Actions workflow.
-2. Open the Windows v0.5 host and press **Start receiving**.
-3. Enter the direct address shown by Windows, for example `http://192.168.1.20:45911`.
-4. Enter the one-time PIN and approve the visible Windows prompt.
+## Mobile UX
 
-The remote controller webpage supplies direct-touch mode, trackpad mode, mouse buttons, scrolling, keyboard shortcuts, clipboard and file upload.
+- Native premium connection screen with paste and recent address
+- Direct touch mapped to the actual rendered desktop
+- Pointer and Control modes
+- Separate labelled participant cursor
+- Trackpad mode
+- Tap, double-tap, drag, long-press right click
+- Two-finger scrolling
+- Pinch zoom and fit-to-screen
+- Keyboard, Space, Enter, Backspace, Escape
+- Clipboard and file upload
+- Haptic feedback and full-screen session support
 
-This build uses cleartext HTTP and is intended only for a trusted LAN or VPN. It is not safe for direct exposure to the public internet.
+## Build APK
+
+Push the project to GitHub and run:
+
+```text
+Actions → Build Android Controller APK → Run workflow
+```
+
+Download:
+
+```text
+LCTRemoteMobile-v0.6-debug-apk/app-debug.apk
+```
+
+This LAN/VPN build uses cleartext HTTP and must not be exposed directly to the public internet.

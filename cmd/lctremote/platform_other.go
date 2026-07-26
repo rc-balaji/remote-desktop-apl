@@ -85,3 +85,6 @@ func openAppWindow(url string) error {
 }
 
 var _ = time.Now
+
+func startCursorOverlay(provider func() []CursorVisual) {}
+func openFolder(path string) error                      { return nil }

@@ -1,55 +1,54 @@
-# LCT Remote Assist v0.5 BrowserShell
+# LCT Remote Assist — Collaborative v0.6.0
 
-A consent-based remote-support prototype designed to eliminate the repeated Windows **Not Responding** failure caused by the previous custom-painted Win32 UI.
+A consent-based Windows remote-support prototype for trusted LAN/VPN environments.
 
-## What changed
+## What changed in v0.6
 
-The Windows executable is now a headless engine. It opens the host dashboard in Microsoft Edge or Chrome **app mode**, so browser rendering is isolated from screen capture, JPEG encoding, network requests, input injection and file transfers.
+- First-class **PC-to-PC connection flow** inside the desktop app.
+- Separate **Pointer** and **Control** interaction modes.
+- Every approved participant gets a unique labelled colour cursor.
+- Windows host overlay displays participant cursors without replacing the physical cursor.
+- Host cursor is included in the captured frame so viewers can distinguish it from participant cursors.
+- Responsive desktop experience organised around Home, Connect, Receive, Sessions, Files, and Settings.
+- Mobile direct-touch mapping rebuilt for the actual rendered screen rectangle.
+- Mobile gestures: tap, double-tap, drag, long-press right-click, two-finger scrolling, pinch zoom, fit-to-screen, and trackpad mode.
+- Mobile control dock includes keyboard, clicks, Space, Enter, Backspace, Escape, clipboard, file upload, fullscreen, and zoom.
+- Adaptive capture quality for Data Saver, Balanced, and High Detail sessions.
 
-The controller is responsive HTML/JavaScript served directly by the Windows host. It works from:
+## Windows use
 
-- Another Windows, macOS or Linux browser
-- Android/iPhone browser
-- The included Android WebView companion project
+1. Run `LCTRemoteAssist-Collaborative-v0.6.0.exe` on both Windows computers.
+2. On the computer to be controlled, open **Receive** and press **Start receiving**.
+3. Copy its direct address and one-time PIN.
+4. On the controlling computer, open **Connect**, enter the direct address, and press **Open PC controller**.
+5. Enter the PIN in the controller window.
+6. Approve the visible Windows prompt on the host.
+7. Start in Pointer mode. Switch to Control only when the host has enabled mouse and keyboard permission.
 
-## Working features
+## Mobile use
 
-- Start/stop receiving
-- Copyable direct address, PIN and device ID
-- Visible Windows approval for every connection
-- Latest-frame-only screen delivery
-- Static-screen frame suppression
-- Direct-touch and trackpad modes
-- Left/right click, wheel, Space, Enter, Backspace and Esc
-- Physical and mobile keyboard text input
-- Clipboard send/get
-- Phone/PC-to-host file upload up to 100 MB
-- Immediate permission changes and disconnect
-- Sessions, performance metrics and local logs
-- Brute-force PIN throttling
-- No unattended access, persistence, hidden mode or startup installation
+Build the Android project through the included GitHub Actions workflow, or open the Windows direct address in a modern phone browser.
 
-## Run
+The Android wrapper opens the same responsive controller with native file picking, haptics, full-screen session support, and an improved connection screen.
 
-1. Run `LCTRemoteAssist-BrowserShell-v0.5.0.exe`.
-2. Edge/Chrome opens as an application window.
-3. Press **Start receiving**.
-4. On the controller device, open the shown address such as `http://192.168.1.20:45911`.
-5. Enter the PIN and approve the Windows dialog.
+## Security boundary
 
-## Network boundary
+This build uses HTTP and is intended only for a trusted LAN or trusted VPN.
 
-This v0.5 build uses HTTP and is intended only for a **trusted LAN or trusted VPN**. Do not port-forward it or expose port 45911 directly to the public internet.
-
-## Received files and logs
-
-- Files: `%USERPROFILE%\Downloads\LCT Remote Assist`
-- Log: `%LOCALAPPDATA%\LCTRemoteAssist\engine.log`
+Do not expose port `45911` directly to the public internet. This build does not include production TLS, relay infrastructure, unattended access, UAC secure-desktop control, or signed auto-updates.
 
 ## Build
+
+### Windows
 
 ```powershell
 ./build-windows.ps1
 ```
 
-The combined GitHub Actions workflow builds the Windows executable and Android APK artifact.
+### Android
+
+Run the included **Build Android Controller APK** GitHub Actions workflow. The output artifact is:
+
+```text
+LCTRemoteMobile-v0.6-debug-apk/app-debug.apk
+```

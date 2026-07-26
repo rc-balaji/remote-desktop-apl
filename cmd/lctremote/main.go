@@ -14,6 +14,7 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -25,7 +26,7 @@ import (
 
 const (
 	appName       = "LCT Remote Assist"
-	appVersion    = "0.5.0 BrowserShell"
+	appVersion    = "0.6.0 Collaborative"
 	hostUIPort    = 45910
 	remotePort    = 45911
 	maxUploadSize = 100 << 20
@@ -35,19 +36,39 @@ const (
 var webFiles embed.FS
 
 type PermissionSet struct {
-	Control   bool `json:"control"`
-	Clipboard bool `json:"clipboard"`
-	Files     bool `json:"files"`
+	Control        bool `json:"control"`
+	Clipboard      bool `json:"clipboard"`
+	Files          bool `json:"files"`
+	PointerOverlay bool `json:"pointerOverlay"`
 }
 
 type Session struct {
-	Token        string    `json:"-"`
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	RemoteAddr   string    `json:"remoteAddress"`
-	ConnectedAt  time.Time `json:"connectedAt"`
-	LastActivity time.Time `json:"lastActivity"`
-	Quality      string    `json:"quality"`
+	Token         string    `json:"-"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	RemoteAddr    string    `json:"remoteAddress"`
+	ConnectedAt   time.Time `json:"connectedAt"`
+	LastActivity  time.Time `json:"lastActivity"`
+	Quality       string    `json:"quality"`
+	ClientType    string    `json:"clientType"`
+	Mode          string    `json:"mode"`
+	CursorX       float64   `json:"cursorX"`
+	CursorY       float64   `json:"cursorY"`
+	CursorColor   string    `json:"cursorColor"`
+	CursorVisible bool      `json:"cursorVisible"`
+	CursorPulse   int64     `json:"cursorPulse"`
+	LastCursorAt  time.Time `json:"lastCursorAt"`
+}
+
+type CursorVisual struct {
+	ID      string  `json:"id"`
+	Label   string  `json:"label"`
+	Color   string  `json:"color"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	Mode    string  `json:"mode"`
+	Visible bool    `json:"visible"`
+	Pulse   int64   `json:"pulse"`
 }
 
 type LogEntry struct {
@@ -135,7 +156,7 @@ func NewApp() *App {
 	a := &App{
 		pin:         newPIN(),
 		deviceID:    id,
-		permissions: PermissionSet{Control: true, Clipboard: true, Files: true},
+		permissions: PermissionSet{Control: true, Clipboard: true, Files: true, PointerOverlay: true},
 		sessions:    map[string]*Session{},
 		attempts:    map[string]attemptWindow{},
 		frameHub:    NewFrameHub(),
@@ -159,6 +180,98 @@ func newToken(bytesN int) string {
 	return hex.EncodeToString(b)
 }
 
+var cursorPalette = []string{"#6C7CFF", "#15B8A6", "#F59E0B", "#EC4899", "#8B5CF6", "#06B6D4", "#F97316", "#22C55E"}
+
+func cursorColor(index int) string {
+	if index < 0 {
+		index = -index
+	}
+	return cursorPalette[index%len(cursorPalette)]
+}
+
+func (a *App) cursorSnapshot() []CursorVisual {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if !a.permissions.PointerOverlay {
+		return nil
+	}
+	now := time.Now()
+	out := make([]CursorVisual, 0, len(a.sessions))
+	for _, s := range a.sessions {
+		visible := s.CursorVisible && now.Sub(s.LastCursorAt) < 12*time.Second
+		out = append(out, CursorVisual{ID: s.ID, Label: s.Name, Color: s.CursorColor, X: s.CursorX, Y: s.CursorY, Mode: s.Mode, Visible: visible, Pulse: s.CursorPulse})
+	}
+	return out
+}
+
+func (a *App) updateCursor(sessionToken string, e InputEvent) *Session {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.sessions[sessionToken]
+	if s == nil {
+		return nil
+	}
+	s.LastActivity = time.Now()
+	s.LastCursorAt = time.Now()
+	s.CursorVisible = true
+	switch e.Type {
+	case "move_abs":
+		s.CursorX = clamp01(e.X)
+		s.CursorY = clamp01(e.Y)
+	case "move_rel":
+		s.CursorX = clamp01(s.CursorX + float64(e.DX)/float64(maxInt(1, screenWidth())))
+		s.CursorY = clamp01(s.CursorY + float64(e.DY)/float64(maxInt(1, screenHeight())))
+	case "pulse":
+		s.CursorPulse = time.Now().UnixMilli()
+	case "button":
+		if e.Down {
+			s.CursorPulse = time.Now().UnixMilli()
+		}
+	}
+	return s
+}
+
+func clamp01(v float64) float64 {
+	if v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func normalizeRemoteAddress(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", errors.New("remote address is required")
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "http://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return "", errors.New("invalid remote address")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", errors.New("only http or https addresses are supported")
+	}
+	if u.Port() == "" {
+		u.Host = net.JoinHostPort(u.Hostname(), strconv.Itoa(remotePort))
+	}
+	u.Path = "/"
+	u.RawQuery = ""
+	u.Fragment = ""
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
 func (a *App) addLog(level, message string) {
 	a.mu.Lock()
 	a.logs = append(a.logs, LogEntry{Time: time.Now(), Level: level, Message: message})
@@ -177,7 +290,7 @@ func (a *App) sessionCount() int {
 
 func (a *App) startCaptureLoop() {
 	go func() {
-		capturer, err := newScreenCapturer(1920)
+		capturer, err := newScreenCapturer(2560)
 		if err != nil {
 			a.addLog("error", "Screen capture initialization failed: "+err.Error())
 			return
@@ -195,6 +308,24 @@ func (a *App) startCaptureLoop() {
 			a.mu.RLock()
 			active := a.active
 			sessions := len(a.sessions)
+			quality := 78
+			target := 110 * time.Millisecond
+			allDataSaver := sessions > 0
+			for _, session := range a.sessions {
+				if session.Quality == "high" {
+					quality = 86
+					target = 90 * time.Millisecond
+					allDataSaver = false
+					break
+				}
+				if session.Quality != "data" {
+					allDataSaver = false
+				}
+			}
+			if allDataSaver {
+				quality = 66
+				target = 165 * time.Millisecond
+			}
 			a.mu.RUnlock()
 			if !active || sessions == 0 {
 				time.Sleep(250 * time.Millisecond)
@@ -202,7 +333,7 @@ func (a *App) startCaptureLoop() {
 				continue
 			}
 			started := time.Now()
-			data, w, h, hash, changed, err := capturer.CaptureJPEG(76, previous, time.Since(fpsWindow) > 2*time.Second)
+			data, w, h, hash, changed, err := capturer.CaptureJPEG(quality, previous, time.Since(fpsWindow) > 2*time.Second)
 			elapsed := time.Since(started)
 			a.captureMS.Store(elapsed.Milliseconds())
 			if err != nil {
@@ -222,7 +353,6 @@ func (a *App) startCaptureLoop() {
 				fpsWindow = time.Now()
 			}
 			// Adaptive cap: never backlog. Static screens naturally use near-zero bandwidth.
-			target := 110 * time.Millisecond
 			if elapsed < target {
 				time.Sleep(target - elapsed)
 			}
@@ -270,7 +400,8 @@ func (a *App) statusPayload() map[string]any {
 		"permissions":   perms, "sessions": sessions, "logs": logs,
 		"captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load(),
 		"frameSequence": a.frameSeq.Load(), "droppedFrames": a.dropped.Load(),
-		"uptimeSeconds": int64(time.Since(a.startedAt).Seconds()),
+		"uptimeSeconds":     int64(time.Since(a.startedAt).Seconds()),
+		"receivedDirectory": incomingDirectory(),
 	}
 }
 
@@ -422,6 +553,60 @@ func (a *App) hostMux() http.Handler {
 		a.mu.Unlock()
 		jsonResponse(w, 200, map[string]any{"ok": true})
 	}))
+	mux.HandleFunc("/api/host/open-controller", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		var req struct {
+			Address string `json:"address"`
+			Name    string `json:"name"`
+			Quality string `json:"quality"`
+		}
+		if err := decodeJSON(r, &req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		address, err := normalizeRemoteAddress(req.Address)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if strings.TrimSpace(req.Name) == "" {
+			req.Name = "Windows desktop"
+		}
+		if req.Quality == "" {
+			req.Quality = "balanced"
+		}
+		u, _ := url.Parse(address)
+		q := u.Query()
+		q.Set("client", "desktop")
+		q.Set("name", req.Name)
+		q.Set("quality", req.Quality)
+		u.RawQuery = q.Encode()
+		if err := openAppWindow(u.String()); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		a.addLog("info", "Opened PC-to-PC controller for "+address)
+		jsonResponse(w, 200, map[string]any{"ok": true, "address": address})
+	}))
+	mux.HandleFunc("/api/host/open-received-folder", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		dir := incomingDirectory()
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		if err := openFolder(dir); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		jsonResponse(w, 200, map[string]any{"ok": true})
+	}))
 	mux.HandleFunc("/api/host/shutdown", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method", 405)
@@ -473,9 +658,10 @@ func (a *App) remoteMux() http.Handler {
 			return
 		}
 		var req struct {
-			PIN     string `json:"pin"`
-			Name    string `json:"name"`
-			Quality string `json:"quality"`
+			PIN        string `json:"pin"`
+			Name       string `json:"name"`
+			Quality    string `json:"quality"`
+			ClientType string `json:"clientType"`
 		}
 		if err := decodeJSON(r, &req); err != nil {
 			http.Error(w, err.Error(), 400)
@@ -508,12 +694,18 @@ func (a *App) remoteMux() http.Handler {
 		}
 		token := newToken(32)
 		id := newToken(6)
-		s := &Session{Token: token, ID: id, Name: req.Name, RemoteAddr: ip, ConnectedAt: time.Now(), LastActivity: time.Now(), Quality: req.Quality}
+		a.mu.RLock()
+		index := len(a.sessions)
+		a.mu.RUnlock()
+		if req.ClientType == "" {
+			req.ClientType = "browser"
+		}
+		s := &Session{Token: token, ID: id, Name: req.Name, RemoteAddr: ip, ConnectedAt: time.Now(), LastActivity: time.Now(), Quality: req.Quality, ClientType: req.ClientType, Mode: "pointer", CursorX: .5, CursorY: .5, CursorColor: cursorColor(index), CursorVisible: true, LastCursorAt: time.Now()}
 		a.mu.Lock()
 		a.sessions[token] = s
 		a.mu.Unlock()
 		a.addLog("success", "Approved remote session: "+req.Name+" from "+ip)
-		jsonResponse(w, 200, map[string]any{"token": token, "sessionId": id, "permissions": perms, "screenWidth": screenWidth(), "screenHeight": screenHeight()})
+		jsonResponse(w, 200, map[string]any{"token": token, "sessionId": id, "permissions": perms, "screenWidth": screenWidth(), "screenHeight": screenHeight(), "mode": s.Mode, "cursorColor": s.CursorColor})
 	})
 	mux.HandleFunc("/api/remote/status", func(w http.ResponseWriter, r *http.Request) {
 		s, err := a.authenticate(r)
@@ -524,7 +716,48 @@ func (a *App) remoteMux() http.Handler {
 		a.mu.RLock()
 		active, perms := a.active, a.permissions
 		a.mu.RUnlock()
-		jsonResponse(w, 200, map[string]any{"active": active, "permissions": perms, "session": s, "frameSequence": a.frameSeq.Load(), "captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load()})
+		jsonResponse(w, 200, map[string]any{"active": active, "permissions": perms, "session": s, "participants": a.cursorSnapshot(), "frameSequence": a.frameSeq.Load(), "captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load()})
+	})
+	mux.HandleFunc("/api/remote/mode", func(w http.ResponseWriter, r *http.Request) {
+		s, err := a.authenticate(r)
+		if err != nil {
+			http.Error(w, err.Error(), 401)
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		var req struct {
+			Mode string `json:"mode"`
+		}
+		if err := decodeJSON(r, &req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if req.Mode != "pointer" && req.Mode != "control" {
+			http.Error(w, "invalid mode", 400)
+			return
+		}
+		a.mu.Lock()
+		cur := a.sessions[s.Token]
+		if cur == nil {
+			a.mu.Unlock()
+			http.Error(w, "session ended", 401)
+			return
+		}
+		if req.Mode == "control" && !a.permissions.Control {
+			a.mu.Unlock()
+			http.Error(w, "remote control disabled by host", 403)
+			return
+		}
+		cur.Mode = req.Mode
+		cur.LastActivity = time.Now()
+		cur.LastCursorAt = time.Now()
+		cur.CursorVisible = true
+		a.mu.Unlock()
+		a.addLog("info", cur.Name+" switched to "+req.Mode+" mode")
+		jsonResponse(w, 200, map[string]any{"ok": true, "mode": req.Mode})
 	})
 	mux.HandleFunc("/api/remote/frame", func(w http.ResponseWriter, r *http.Request) {
 		_, err := a.authenticate(r)
@@ -547,10 +780,30 @@ func (a *App) remoteMux() http.Handler {
 		_, _ = w.Write(f.JPEG)
 	})
 	mux.HandleFunc("/api/remote/input", func(w http.ResponseWriter, r *http.Request) {
-		_, err := a.authenticate(r)
+		s, err := a.authenticate(r)
 		if err != nil {
 			http.Error(w, err.Error(), 401)
 			return
+		}
+		var e InputEvent
+		if err := decodeJSON(r, &e); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		cur := a.updateCursor(s.Token, e)
+		if cur == nil {
+			http.Error(w, "session ended", 401)
+			return
+		}
+		if cur.Mode == "pointer" {
+			switch e.Type {
+			case "move_abs", "move_rel", "pulse", "button":
+				jsonResponse(w, 200, map[string]any{"ok": true, "pointerOnly": true})
+				return
+			default:
+				http.Error(w, "switch to Control mode for keyboard, wheel, or text input", 409)
+				return
+			}
 		}
 		a.mu.RLock()
 		allowed := a.permissions.Control
@@ -559,14 +812,11 @@ func (a *App) remoteMux() http.Handler {
 			http.Error(w, "remote control disabled by host", 403)
 			return
 		}
-		var e InputEvent
-		if err := decodeJSON(r, &e); err != nil {
-			http.Error(w, err.Error(), 400)
-			return
-		}
-		if err := applyInput(e); err != nil {
-			http.Error(w, err.Error(), 400)
-			return
+		if e.Type != "pulse" {
+			if err := applyInput(e); err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
 		}
 		jsonResponse(w, 200, map[string]any{"ok": true})
 	})
@@ -722,6 +972,7 @@ func setupLogging() {
 func main() {
 	setupLogging()
 	app := NewApp()
+	startCursorOverlay(app.cursorSnapshot)
 	localLn, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", hostUIPort))
 	if err != nil {
 		// An existing instance is likely running.

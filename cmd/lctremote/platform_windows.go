@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +23,7 @@ import (
 
 const (
 	SRCCOPY                = 0x00CC0020
+	CAPTUREBLT             = 0x40000000
 	DIB_RGB_COLORS         = 0
 	BI_RGB                 = 0
 	SM_CXSCREEN            = 0
@@ -44,6 +47,23 @@ const (
 	CF_UNICODETEXT         = 13
 	GMEM_MOVEABLE          = 0x0002
 	GMEM_ZEROINIT          = 0x0040
+	CURSOR_SHOWING         = 0x00000001
+	DI_NORMAL              = 0x0003
+	WS_EX_LAYERED          = 0x00080000
+	WS_EX_TRANSPARENT      = 0x00000020
+	WS_EX_TOPMOST          = 0x00000008
+	WS_EX_TOOLWINDOW       = 0x00000080
+	WS_EX_NOACTIVATE       = 0x08000000
+	WS_POPUP               = 0x80000000
+	SW_SHOWNOACTIVATE      = 4
+	LWA_COLORKEY           = 0x00000001
+	WM_PAINT               = 0x000F
+	WM_TIMER               = 0x0113
+	WM_ERASEBKGND          = 0x0014
+	WM_NCHITTEST           = 0x0084
+	HTTRANSPARENT          = -1
+	TRANSPARENT_BK         = 1
+	PS_SOLID               = 0
 )
 
 type BITMAPINFOHEADER struct {
@@ -58,6 +78,39 @@ type BITMAPINFOHEADER struct {
 	BiYPelsPerMeter int32
 	BiClrUsed       uint32
 	BiClrImportant  uint32
+}
+
+type POINT struct{ X, Y int32 }
+type RECT struct{ Left, Top, Right, Bottom int32 }
+type MSG struct {
+	HWnd           uintptr
+	Message        uint32
+	WParam, LParam uintptr
+	Time           uint32
+	Pt             POINT
+	LPrivate       uint32
+}
+type PAINTSTRUCT struct {
+	Hdc                uintptr
+	Erase              int32
+	RcPaint            RECT
+	Restore, IncUpdate int32
+	Reserved           [32]byte
+}
+type WNDCLASSEXW struct {
+	Size                               uint32
+	Style                              uint32
+	WndProc                            uintptr
+	ClsExtra, WndExtra                 int32
+	Instance, Icon, Cursor, Background uintptr
+	MenuName, ClassName                *uint16
+	IconSm                             uintptr
+}
+type CURSORINFO struct {
+	Size      uint32
+	Flags     uint32
+	Cursor    uintptr
+	ScreenPos POINT
 }
 
 type RGBQUAD struct{ Blue, Green, Red, Reserved byte }
@@ -97,6 +150,8 @@ var (
 	pGetDC                      = user32.NewProc("GetDC")
 	pReleaseDC                  = user32.NewProc("ReleaseDC")
 	pSetCursorPos               = user32.NewProc("SetCursorPos")
+	pGetCursorInfo              = user32.NewProc("GetCursorInfo")
+	pDrawIconEx                 = user32.NewProc("DrawIconEx")
 	pMouseEvent                 = user32.NewProc("mouse_event")
 	pKeybdEvent                 = user32.NewProc("keybd_event")
 	pSendInput                  = user32.NewProc("SendInput")
@@ -107,6 +162,21 @@ var (
 	pSetClipboardData           = user32.NewProc("SetClipboardData")
 	pGetClipboardData           = user32.NewProc("GetClipboardData")
 	pIsClipboardFormatAvailable = user32.NewProc("IsClipboardFormatAvailable")
+	pRegisterClassExW           = user32.NewProc("RegisterClassExW")
+	pCreateWindowExW            = user32.NewProc("CreateWindowExW")
+	pDefWindowProcW             = user32.NewProc("DefWindowProcW")
+	pShowWindow                 = user32.NewProc("ShowWindow")
+	pSetLayeredWindowAttributes = user32.NewProc("SetLayeredWindowAttributes")
+	pSetTimer                   = user32.NewProc("SetTimer")
+	pGetMessageW                = user32.NewProc("GetMessageW")
+	pTranslateMessage           = user32.NewProc("TranslateMessage")
+	pDispatchMessageW           = user32.NewProc("DispatchMessageW")
+	pInvalidateRect             = user32.NewProc("InvalidateRect")
+	pBeginPaint                 = user32.NewProc("BeginPaint")
+	pEndPaint                   = user32.NewProc("EndPaint")
+	pGetClientRect              = user32.NewProc("GetClientRect")
+	pFillRect                   = user32.NewProc("FillRect")
+	pSetWindowPos               = user32.NewProc("SetWindowPos")
 
 	pCreateCompatibleDC     = gdi32.NewProc("CreateCompatibleDC")
 	pCreateCompatibleBitmap = gdi32.NewProc("CreateCompatibleBitmap")
@@ -117,11 +187,19 @@ var (
 	pStretchBlt             = gdi32.NewProc("StretchBlt")
 	pSetStretchBltMode      = gdi32.NewProc("SetStretchBltMode")
 	pGetDIBits              = gdi32.NewProc("GetDIBits")
+	pCreatePen              = gdi32.NewProc("CreatePen")
+	pCreateSolidBrush       = gdi32.NewProc("CreateSolidBrush")
+	pPolygon                = gdi32.NewProc("Polygon")
+	pEllipse                = gdi32.NewProc("Ellipse")
+	pTextOutW               = gdi32.NewProc("TextOutW")
+	pSetTextColor           = gdi32.NewProc("SetTextColor")
+	pSetBkMode              = gdi32.NewProc("SetBkMode")
 
-	pGlobalAlloc  = kernel32.NewProc("GlobalAlloc")
-	pGlobalLock   = kernel32.NewProc("GlobalLock")
-	pGlobalUnlock = kernel32.NewProc("GlobalUnlock")
-	pGlobalFree   = kernel32.NewProc("GlobalFree")
+	pGlobalAlloc      = kernel32.NewProc("GlobalAlloc")
+	pGlobalLock       = kernel32.NewProc("GlobalLock")
+	pGlobalUnlock     = kernel32.NewProc("GlobalUnlock")
+	pGlobalFree       = kernel32.NewProc("GlobalFree")
+	pGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
 )
 
 type ScreenCapturer struct {
@@ -224,12 +302,21 @@ func (c *ScreenCapturer) CaptureJPEG(quality int, previousHash uint64, force boo
 	var r uintptr
 	if c.ow != c.sw || c.oh != c.sh {
 		pSetStretchBltMode.Call(c.memDC, 4)
-		r, _, _ = pStretchBlt.Call(c.memDC, 0, 0, uintptr(c.ow), uintptr(c.oh), screenDC, 0, 0, uintptr(c.sw), uintptr(c.sh), SRCCOPY)
+		r, _, _ = pStretchBlt.Call(c.memDC, 0, 0, uintptr(c.ow), uintptr(c.oh), screenDC, 0, 0, uintptr(c.sw), uintptr(c.sh), SRCCOPY|CAPTUREBLT)
 	} else {
-		r, _, _ = pBitBlt.Call(c.memDC, 0, 0, uintptr(c.ow), uintptr(c.oh), screenDC, 0, 0, SRCCOPY)
+		r, _, _ = pBitBlt.Call(c.memDC, 0, 0, uintptr(c.ow), uintptr(c.oh), screenDC, 0, 0, SRCCOPY|CAPTUREBLT)
 	}
 	if r == 0 {
 		return nil, 0, 0, 0, false, errors.New("screen copy failed")
+	}
+	// Draw the physical Windows cursor into the captured frame so viewers can
+	// distinguish it from participant collaboration cursors.
+	ci := CURSORINFO{Size: uint32(unsafe.Sizeof(CURSORINFO{}))}
+	if ok, _, _ := pGetCursorInfo.Call(uintptr(unsafe.Pointer(&ci))); ok != 0 && ci.Flags&CURSOR_SHOWING != 0 {
+		x := int(ci.ScreenPos.X) * c.ow / maxInt(1, c.sw)
+		y := int(ci.ScreenPos.Y) * c.oh / maxInt(1, c.sh)
+		sz := maxInt(18, 32*c.ow/maxInt(1, c.sw))
+		pDrawIconEx.Call(c.memDC, uintptr(x), uintptr(y), ci.Cursor, uintptr(sz), uintptr(sz), 0, 0, DI_NORMAL)
 	}
 	bmi := BITMAPINFO{BmiHeader: BITMAPINFOHEADER{BiSize: uint32(unsafe.Sizeof(BITMAPINFOHEADER{})), BiWidth: int32(c.ow), BiHeight: -int32(c.oh), BiPlanes: 1, BiBitCount: 32, BiCompression: BI_RGB}}
 	r, _, _ = pGetDIBits.Call(c.memDC, c.bmp, 0, uintptr(c.oh), uintptr(unsafe.Pointer(&c.buf[0])), uintptr(unsafe.Pointer(&bmi)), DIB_RGB_COLORS)
@@ -379,13 +466,6 @@ func sendUnicodeText(text string) error {
 	return nil
 }
 
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 func setClipboardText(text string) error {
 	for i := 0; i < 10; i++ {
 		r, _, _ := pOpenClipboard.Call(0)
@@ -490,4 +570,146 @@ func openAppWindow(url string) error {
 	}
 	// Windows default browser fallback.
 	return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+}
+
+var (
+	overlayCursorProvider func() []CursorVisual
+	overlayWndProc        uintptr
+	overlayKeyColor       uintptr = 0x00010101
+)
+
+func startCursorOverlay(provider func() []CursorVisual) {
+	overlayCursorProvider = provider
+	go runCursorOverlay()
+}
+
+func runCursorOverlay() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	instance, _, _ := pGetModuleHandleW.Call(0)
+	className, _ := syscall.UTF16PtrFromString("LCTRemoteCursorOverlayV6")
+	overlayWndProc = syscall.NewCallback(cursorOverlayProc)
+	bg, _, _ := pCreateSolidBrush.Call(overlayKeyColor)
+	wc := WNDCLASSEXW{
+		Size:       uint32(unsafe.Sizeof(WNDCLASSEXW{})),
+		Style:      0x0001 | 0x0002,
+		WndProc:    overlayWndProc,
+		Instance:   instance,
+		Background: bg,
+		ClassName:  className,
+	}
+	atom, _, _ := pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
+	if atom == 0 {
+		return
+	}
+	hwnd, _, _ := pCreateWindowExW.Call(
+		WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,
+		uintptr(unsafe.Pointer(className)), 0, WS_POPUP,
+		0, 0, uintptr(screenWidth()), uintptr(screenHeight()),
+		0, 0, instance, 0,
+	)
+	if hwnd == 0 {
+		return
+	}
+	pSetLayeredWindowAttributes.Call(hwnd, overlayKeyColor, 255, LWA_COLORKEY)
+	pSetWindowPos.Call(hwnd, ^uintptr(0), 0, 0, uintptr(screenWidth()), uintptr(screenHeight()), 0x0010|0x0040|0x0001|0x0002)
+	pShowWindow.Call(hwnd, SW_SHOWNOACTIVATE)
+	pSetTimer.Call(hwnd, 1, 33, 0)
+	var msg MSG
+	for {
+		r, _, _ := pGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
+		if int32(r) <= 0 {
+			return
+		}
+		pTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
+		pDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
+	}
+}
+
+func cursorOverlayProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
+	switch msg {
+	case WM_NCHITTEST:
+		return ^uintptr(0)
+	case WM_ERASEBKGND:
+		return 1
+	case WM_TIMER:
+		pInvalidateRect.Call(hwnd, 0, 0)
+		return 0
+	case WM_PAINT:
+		var ps PAINTSTRUCT
+		hdc, _, _ := pBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+		if hdc != 0 {
+			var rect RECT
+			pGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rect)))
+			bg, _, _ := pCreateSolidBrush.Call(overlayKeyColor)
+			pFillRect.Call(hdc, uintptr(unsafe.Pointer(&rect)), bg)
+			pDeleteObject.Call(bg)
+			pSetBkMode.Call(hdc, TRANSPARENT_BK)
+			if overlayCursorProvider != nil {
+				for _, c := range overlayCursorProvider() {
+					if c.Visible {
+						drawOverlayCursor(hdc, c)
+					}
+				}
+			}
+		}
+		pEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+		return 0
+	}
+	r, _, _ := pDefWindowProcW.Call(hwnd, uintptr(msg), wParam, lParam)
+	return r
+}
+
+func drawOverlayCursor(hdc uintptr, c CursorVisual) {
+	x := int32(clamp01(c.X) * float64(maxInt(1, screenWidth()-1)))
+	y := int32(clamp01(c.Y) * float64(maxInt(1, screenHeight()-1)))
+	color := colorRef(c.Color)
+	pen, _, _ := pCreatePen.Call(PS_SOLID, 2, color)
+	brush, _, _ := pCreateSolidBrush.Call(color)
+	oldPen, _, _ := pSelectObject.Call(hdc, pen)
+	oldBrush, _, _ := pSelectObject.Call(hdc, brush)
+	pts := []POINT{{x, y}, {x + 2, y + 23}, {x + 8, y + 17}, {x + 13, y + 29}, {x + 19, y + 26}, {x + 13, y + 14}, {x + 23, y + 13}}
+	pPolygon.Call(hdc, uintptr(unsafe.Pointer(&pts[0])), uintptr(len(pts)))
+	if c.Mode == "control" {
+		pEllipse.Call(hdc, uintptr(x-8), uintptr(y-8), uintptr(x+12), uintptr(y+12))
+	}
+	if c.Pulse > 0 {
+		age := time.Now().UnixMilli() - c.Pulse
+		if age >= 0 && age < 650 {
+			r := int32(14 + age/25)
+			pEllipse.Call(hdc, uintptr(x-r), uintptr(y-r), uintptr(x+r), uintptr(y+r))
+		}
+	}
+	pSetTextColor.Call(hdc, color)
+	label := c.Label
+	if len([]rune(label)) > 22 {
+		label = string([]rune(label)[:22])
+	}
+	if c.Mode == "control" {
+		label += " · Control"
+	} else {
+		label += " · Pointer"
+	}
+	wide, _ := syscall.UTF16FromString(label)
+	pTextOutW.Call(hdc, uintptr(x+18), uintptr(y+24), uintptr(unsafe.Pointer(&wide[0])), uintptr(len(wide)-1))
+	pSelectObject.Call(hdc, oldPen)
+	pSelectObject.Call(hdc, oldBrush)
+	pDeleteObject.Call(pen)
+	pDeleteObject.Call(brush)
+}
+
+func colorRef(hex string) uintptr {
+	var r, g, b uint64 = 108, 124, 255
+	if len(hex) == 7 && hex[0] == '#' {
+		if v, err := strconv.ParseUint(hex[1:], 16, 32); err == nil {
+			r = (v >> 16) & 0xff
+			g = (v >> 8) & 0xff
+			b = v & 0xff
+		}
+	}
+	return uintptr(r | (g << 8) | (b << 16))
+}
+
+func openFolder(path string) error {
+	return exec.Command("explorer.exe", path).Start()
 }

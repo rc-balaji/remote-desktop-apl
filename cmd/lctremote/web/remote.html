@@ -1,5 +1,94 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#151c2d"><title>LCT Remote Controller</title><link rel="manifest" href="/manifest.json"><link rel="stylesheet" href="/assets/styles.css"></head>
-<body><div class="remote-shell"><header class="remote-top"><div class="brand"><div class="logo">L</div><div class="brand-copy"><strong>LCT Remote Controller</strong><small>Visible approval required</small></div></div><div class="remote-spacer"></div><div id="remoteStatus" class="remote-status">Not connected</div></header>
-<main id="connectMain" class="remote-main"><section class="connect-card"><h1>Connect to the host</h1><p>Enter the one-time PIN shown on the Windows host. Use this LAN/VPN build only on a trusted network; the host will receive a visible approval dialog before screen access begins.</p><div class="field"><label>Your device name</label><input id="name" class="input" value="My phone" maxlength="60"></div><div class="field" style="margin-top:14px"><label>One-time PIN</label><input id="remotePin" class="input pin mono" inputmode="numeric" maxlength="6" placeholder="000000"></div><div class="field" style="margin-top:14px"><label>Quality</label><select id="quality" class="input"><option value="balanced">Balanced</option><option value="data">Data saver</option><option value="high">High detail</option></select></div><button id="connectBtn" class="btn primary">Request connection</button><div id="connectError" style="color:#ff9ba4;font-size:13px;margin-top:14px"></div></section></main>
-<section id="sessionUI" class="hidden"><div id="viewer" class="viewer"><canvas id="screen"></canvas><div id="viewerMessage" class="viewer-message">Waiting for the first frame…</div></div><div class="toolbar"><div class="mode-group"><button class="tool active" data-mode="direct">Direct touch</button><button class="tool" data-mode="trackpad">Trackpad</button></div><button id="leftClick" class="tool">Left click</button><button id="rightClick" class="tool">Right click</button><button id="keyboardBtn" class="tool">Keyboard</button><button class="tool" data-key="32">Space</button><button class="tool" data-key="13">Enter</button><button class="tool" data-key="8">⌫</button><button class="tool" data-key="27">Esc</button><button class="tool" data-wheel="120">Scroll ↑</button><button class="tool" data-wheel="-120">Scroll ↓</button><button id="clipBtn" class="tool">Clipboard</button><label class="tool">Send file<input id="fileInput" type="file" hidden></label><button id="fullBtn" class="tool">Fullscreen</button><button id="disconnectBtn" class="tool danger">Disconnect</button><span id="latency" class="latency">—</span></div></section>
-<textarea id="hiddenInput" class="hidden-input" autocomplete="off" autocapitalize="off"></textarea></div><div id="clipModal" class="modal hidden"><div class="modal-card"><h3>Clipboard text</h3><textarea id="clipText" placeholder="Paste text to send to the computer, or request the computer clipboard."></textarea><div class="modal-actions"><button id="clipClose" class="tool">Close</button><button id="clipGet" class="tool">Get from PC</button><button id="clipSend" class="tool active">Send to PC</button></div></div></div><script src="/assets/remote.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#0f1522">
+  <title>LCT Remote Controller</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body class="remote-body">
+<div class="remote-shell">
+  <header class="remote-appbar">
+    <div class="remote-brand"><div class="brand-mark"><span>L</span></div><div><strong>LCT Remote Controller</strong><small>Visible approval required</small></div></div>
+    <div class="remote-divider"></div>
+    <div id="sessionTitle" class="session-title"><span class="device-dot"></span><span id="remoteStatus">Not connected</span></div>
+    <div class="remote-spacer"></div>
+    <div class="remote-metrics"><span class="remote-metric"><span>Latency</span><strong id="latency">—</strong></span><span class="remote-metric"><span>Frames</span><strong id="remoteFps">0 FPS</strong></span></div>
+    <button id="topDisconnect" class="remote-disconnect hidden">Disconnect</button>
+  </header>
+
+  <main id="connectMain" class="connect-stage">
+    <section class="connect-experience">
+      <div class="connect-visual">
+        <div class="visual-mark">L</div>
+        <h1>Control or collaborate from any screen.</h1>
+        <p>Connect from Windows, Android, iPhone, tablet, or another browser. Every participant gets a separate labelled cursor before control is granted.</p>
+        <div class="connect-benefits">
+          <div class="connect-benefit"><span>✦</span>Multi-participant cursor colours</div>
+          <div class="connect-benefit"><span>⌁</span>Pointer mode without taking over the host</div>
+          <div class="connect-benefit"><span>✓</span>Visible host approval for every session</div>
+        </div>
+      </div>
+      <div class="connect-form">
+        <span class="remote-kicker">CONNECT TO THIS COMPUTER</span>
+        <h2>Request a session</h2>
+        <p>Enter the one-time PIN displayed on the Windows host. The host will receive a final approval prompt.</p>
+        <div class="remote-form-grid">
+          <label class="remote-field"><span>Your device name</span><input id="name" class="remote-input" value="My device" maxlength="60"></label>
+          <label class="remote-field"><span>Quality</span><select id="quality" class="remote-input"><option value="balanced">Balanced</option><option value="high">High detail</option><option value="data">Data saver</option></select></label>
+        </div>
+        <label class="remote-field"><span>One-time PIN</span><input id="remotePin" class="remote-input pin" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code"></label>
+        <button id="connectBtn" class="remote-primary">Request connection</button>
+        <div id="connectError" class="remote-error"></div>
+      </div>
+    </section>
+  </main>
+
+  <section id="sessionUI" class="session-shell hidden">
+    <div id="viewerStage" class="viewer-stage">
+      <div id="participantBar" class="participant-bar"></div>
+      <div class="viewport-tools"><button id="zoomOut" class="viewport-button" title="Zoom out">−</button><button id="fitScreen" class="viewport-button" title="Fit screen">□</button><button id="zoomIn" class="viewport-button" title="Zoom in">+</button></div>
+      <div id="screenWrap" class="screen-wrap"><canvas id="screen" class="screen-canvas"></canvas></div>
+      <div id="viewerPlaceholder" class="viewer-placeholder"><div class="loader"></div><span>Waiting for the first frame…</span></div>
+      <div id="modeNotice" class="mode-notice"><strong>Pointer mode</strong> · your cursor is separate from the host cursor</div>
+      <div id="gestureToast" class="gesture-toast"></div>
+    </div>
+
+    <div class="desktop-toolbar">
+      <span class="toolbar-caption">Interaction</span>
+      <div class="tool-group"><button class="remote-tool active" data-session-mode="pointer">Pointer</button><button class="remote-tool" data-session-mode="control">Control</button></div>
+      <span class="toolbar-caption">Input</span>
+      <div class="tool-group"><button class="remote-tool active" data-input-mode="direct">Direct touch</button><button class="remote-tool" data-input-mode="trackpad">Trackpad</button></div>
+      <div class="toolbar-separator"></div>
+      <button id="leftClick" class="remote-tool">Left click</button><button id="rightClick" class="remote-tool">Right click</button><button id="keyboardBtn" class="remote-tool">Keyboard</button>
+      <div class="toolbar-separator"></div>
+      <button class="remote-tool icon" data-key="32" title="Space">␠</button><button class="remote-tool icon" data-key="13" title="Enter">↵</button><button class="remote-tool icon" data-key="8" title="Backspace">⌫</button><button class="remote-tool icon" data-key="27" title="Escape">Esc</button>
+      <div class="toolbar-spacer"></div>
+      <button id="clipBtn" class="remote-tool">Clipboard</button><label class="remote-tool">Send file<input id="fileInput" type="file" hidden></label><button id="fullBtn" class="remote-tool">Fullscreen</button>
+    </div>
+
+    <div class="mobile-dock">
+      <button class="dock-action active" data-mobile-session-mode="pointer"><span>✦</span>Pointer</button>
+      <button class="dock-action" data-mobile-session-mode="control"><span>⌁</span>Control</button>
+      <button class="dock-action active" data-mobile-input-mode="direct"><span>☝</span>Touch</button>
+      <button id="mobileKeyboard" class="dock-action"><span>⌨</span>Keyboard</button>
+      <button id="mobileMore" class="dock-action"><span>•••</span>More</button>
+    </div>
+  </section>
+
+  <textarea id="hiddenInput" class="hidden-input" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+</div>
+
+<div id="moreSheet" class="mobile-more-sheet hidden"><div class="sheet-card"><div class="sheet-handle"></div><div class="sheet-head"><h3>Session controls</h3><button id="closeMore" class="remote-tool">Close</button></div><div class="sheet-grid">
+  <button class="sheet-action" data-sheet-input="trackpad"><span>▦</span>Trackpad</button><button id="sheetLeft" class="sheet-action"><span>◉</span>Left click</button><button id="sheetRight" class="sheet-action"><span>◌</span>Right click</button>
+  <button class="sheet-action" data-key="32"><span>␠</span>Space</button><button class="sheet-action" data-key="13"><span>↵</span>Enter</button><button class="sheet-action" data-key="8"><span>⌫</span>Backspace</button>
+  <button class="sheet-action" data-key="27"><span>Esc</span>Escape</button><button id="sheetClip" class="sheet-action"><span>▤</span>Clipboard</button><label class="sheet-action"><span>▱</span>Send file<input id="sheetFileInput" type="file" hidden></label>
+  <button id="sheetFullscreen" class="sheet-action"><span>□</span>Fullscreen</button><button id="sheetFit" class="sheet-action"><span>↔</span>Fit screen</button><button id="sheetDisconnect" class="sheet-action"><span>×</span>Disconnect</button>
+</div></div></div>
+
+<div id="clipModal" class="remote-modal hidden"><div class="remote-modal-card"><h3>Clipboard text</h3><textarea id="clipText" placeholder="Paste text to send to the computer, or request the computer clipboard."></textarea><div class="remote-modal-actions"><button id="clipClose" class="remote-tool">Close</button><button id="clipGet" class="remote-tool">Get from PC</button><button id="clipSend" class="remote-tool active">Send to PC</button></div></div></div>
+<script src="/assets/remote.js"></script>
+</body>
+</html>
