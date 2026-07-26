@@ -2,7 +2,7 @@
 
 Dexk performs screen capture and approved remote input, so it must be distributed transparently and signed consistently.
 
-## What v1.3.0 changes
+## What v1.3.1 changes
 
 - Removes the cloud relay and all relay binaries.
 - Uses a normal unpacked PE executable.

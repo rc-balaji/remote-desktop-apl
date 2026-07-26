@@ -1,16 +1,6 @@
 Product: Texiol's Dexk
-Version: 1.3.0
+Version: 1.3.1
 Publisher: Texiol
-SHA-256: 4c38fcfbd4cfcb98c906c239b7565731eaf1bfe70c045fa3f1c6136cd06efe12
-Purpose: Consent-based remote support on a trusted local LAN or VPN.
-
-Expected security-sensitive behavior:
-- Captures the Windows screen while the host manually enables receiving.
-- Injects mouse/keyboard input only after an 8-digit one-time PIN, native host approval, and host control permission.
-- Uses local ports 45910 (loopback dashboard) and 45911 (LAN receiver).
-- Does not install a service, scheduled task, auto-start entry, browser extension, driver, or hidden persistence.
-- Does not contain a cloud relay, obfuscation, UPX packing, credential collection, or unattended access.
-- Sensitive capabilities are host-visible and default to disabled.
-
-This is an unsigned evaluation build. Trusted distribution requires a verified Texiol Authenticode signature.
-If Microsoft Defender incorrectly classifies a clean signed build, submit it through Microsoft Security Intelligence file submission as a software developer.
+Purpose: Consent-based local LAN/VPN remote desktop controller.
+No persistence, no hidden service, no autostart, no credential collection, no relay, no public-internet routing.
+This evaluation binary is unsigned. Production distribution requires Authenticode signing.

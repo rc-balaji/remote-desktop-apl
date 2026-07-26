@@ -28,7 +28,7 @@ import (
 
 const (
 	appName       = "Texiol's Dexk"
-	appVersion    = "1.3.0"
+	appVersion    = "1.3.1"
 	hostUIPort    = 45910
 	remotePort    = 45911
 	maxUploadSize = 100 << 20

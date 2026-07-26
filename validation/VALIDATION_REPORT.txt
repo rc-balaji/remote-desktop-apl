@@ -1,28 +1,19 @@
-Texiol's Dexk v1.3.0 — Local Device ID Validation
+Texiol's Dexk v1.3.1 — Windows unsafe.Pointer vet hotfix
 
-PASS  Go formatting
-PASS  Go unit tests
-PASS  Go race tests
-PASS  Go vet
-PASS  12-digit LAN ID round-trip for RFC1918, RFC6598, and link-local IPv4
-PASS  Formatting variants: raw, spaces, hyphens, DEXK prefix
-PASS  Checksum typo rejection
-PASS  Public/loopback address rejection
-PASS  Local ID to controller address conversion
-PASS  Relay source and relay jobs removed
-PASS  Host JavaScript syntax validation
-PASS  Android manifest/XML structural validation
-PASS  GitHub workflow YAML parsing
-PASS  Windows amd64 cross-compilation
-PASS  ZIP integrity and SHA-256 generation
+Validation date UTC: 2026-07-26T17:07:58Z
 
-Not physically completed in this environment:
-- Multi-PC Windows soak test
-- Android APK launch on physical devices
-- Authenticode signature/reputation test, because no Texiol private signing certificate was supplied
-- Microsoft Defender false-positive submission outcome
+PASSED
+- gofmt on cmd/dexk/platform_windows.go
+- go test ./...
+- GOOS=windows GOARCH=amd64 go vet ./...
+- GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./cmd/dexk
+- Generated PE32+ x86-64 Windows GUI executable
+- No direct uintptr-to-unsafe.Pointer conversions remain in clipboard read/write paths
 
-Release boundary:
-- Local LAN/VPN only
-- No cloud relay or public-internet Device-ID routing
-- Included local EXE is an unsigned evaluation build
+CHANGE
+- setClipboardText uses RtlMoveMemory to copy Go UTF-16 data into the locked HGLOBAL.
+- getClipboardText uses GlobalSize and RtlMoveMemory to copy native clipboard memory into a bounded Go slice.
+
+BOUNDARY
+- Local LAN/VPN only; no cloud relay.
+- Included EXE is an unsigned evaluation build.

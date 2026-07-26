@@ -1,6 +1,6 @@
 {
   "product": "Texiol's Dexk",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "networkMode": "local-lan-vpn-only",
   "features": [
     "windows-to-windows",
@@ -21,13 +21,13 @@
     "phone-hosting"
   ],
   "windows": {
-    "file": "Texiol-Dexk-v1.3.0.exe",
+    "file": "Texiol-Dexk-v1.3.1.exe",
     "signedWhenCertificateConfigured": true,
     "packed": false,
     "obfuscated": false
   },
   "androidOutputs": [
-    "Texiol-Dexk-Mobile-v1.3.0.apk",
-    "Texiol-Dexk-Mobile-v1.3.0.aab"
+    "Texiol-Dexk-Mobile-v1.3.1.apk",
+    "Texiol-Dexk-Mobile-v1.3.1.aab"
   ]
 }

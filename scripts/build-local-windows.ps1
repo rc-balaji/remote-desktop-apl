@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
 Write-Host "Building Dexk locally from reviewed source. This does not disable Defender."
 & "$PSScriptRoot\..\build-windows.ps1"
-Write-Host "Output: dist\Texiol-Dexk-v1.3.0.exe"
+Write-Host "Output: dist\Texiol-Dexk-v1.3.1.exe"
 Write-Host "For trusted distribution, Authenticode-sign the release with Texiol's verified certificate."

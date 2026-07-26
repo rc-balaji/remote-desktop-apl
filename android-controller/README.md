@@ -1,4 +1,4 @@
-# Texiol's Dexk Mobile Controller v1.3.0
+# Texiol's Dexk Mobile Controller v1.3.1
 
 Android controller-only application for a Windows Dexk host on the same LAN or trusted VPN.
 

@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag, for example v1.3.0'
+        description: 'Release tag, for example v1.3.1'
         required: true
-        default: 'v1.3.0'
+        default: 'v1.3.1'
 
 permissions:
   contents: write
@@ -37,7 +37,7 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then TAG="${{ inputs.tag_name }}"; fi
           cat > release-notes.md <<'NOTES'
-          ## Texiol's Dexk v1.3.0 — Local Device ID
+          ## Texiol's Dexk v1.3.1 — Local Device ID
 
           - Local-only 12-digit Device ID that reversibly maps to the selected private IPv4 address.
           - No cloud relay and no internet Device-ID routing.

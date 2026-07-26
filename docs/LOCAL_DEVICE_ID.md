@@ -1,6 +1,6 @@
 # Dexk Local Device ID v3
 
-Dexk v1.3.0 is local-only. It does not use a cloud directory or relay.
+Dexk v1.3.1 is local-only. It does not use a cloud directory or relay.
 
 ## Format
 
@@ -47,4 +47,4 @@ The selected routed Wi-Fi adapter should be used, rather than a VirtualBox/host-
 - It works only when controller and host can route to each other on the LAN or trusted VPN.
 - The ID changes when the selected IPv4 address changes.
 - One-time PIN, visible host approval, and host permissions remain the security boundary.
-- IPv6 and public internet routing are intentionally excluded from v1.3.0.
+- IPv6 and public internet routing are intentionally excluded from v1.3.1.

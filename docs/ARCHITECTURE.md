@@ -1,4 +1,4 @@
-# Dexk v1.3.0 local architecture
+# Dexk v1.3.1 local architecture
 
 ## Processes and boundaries
 

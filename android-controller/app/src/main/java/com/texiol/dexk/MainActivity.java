@@ -460,7 +460,7 @@ public final class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " TexiolDexkMobile/1.3.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " TexiolDexkMobile/1.3.1");
         webView.addJavascriptInterface(new NativeBridge(), "DexkNative");
 
         progressBar = new ProgressBar(this);

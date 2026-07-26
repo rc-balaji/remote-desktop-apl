@@ -36,21 +36,21 @@ jobs:
           [IO.File]::WriteAllBytes("certificate.pfx", [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
           $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Sort-Object FullName -Descending | Select-Object -First 1).FullName
           if (-not $signtool) { throw "signtool.exe was not found" }
-          & $signtool sign /fd SHA256 /f certificate.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 /d "Texiol's Dexk" dist/Texiol-Dexk-v1.3.0.exe
+          & $signtool sign /fd SHA256 /f certificate.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 /d "Texiol's Dexk" dist/Texiol-Dexk-v1.3.1.exe
           if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed" }
-          & $signtool verify /pa /v dist/Texiol-Dexk-v1.3.0.exe
+          & $signtool verify /pa /v dist/Texiol-Dexk-v1.3.1.exe
           if ($LASTEXITCODE -ne 0) { throw "Signature verification failed" }
           Remove-Item certificate.pfx -Force
       - name: Create release metadata and Defender submission bundle
         shell: pwsh
         run: |
-          ./scripts/create-defender-submission.ps1 -ExePath dist/Texiol-Dexk-v1.3.0.exe -OutputDirectory dist/defender-submission
+          ./scripts/create-defender-submission.ps1 -ExePath dist/Texiol-Dexk-v1.3.1.exe -OutputDirectory dist/defender-submission
       - uses: actions/upload-artifact@v4
         with:
-          name: Texiol-Dexk-v1.3.0-Windows
+          name: Texiol-Dexk-v1.3.1-Windows
           path: |
-            dist/Texiol-Dexk-v1.3.0.exe
-            dist/Texiol-Dexk-v1.3.0.exe.sha256
+            dist/Texiol-Dexk-v1.3.1.exe
+            dist/Texiol-Dexk-v1.3.1.exe.sha256
             dist/BUILD_METADATA.txt
             dist/defender-submission/*
           if-no-files-found: error
@@ -115,14 +115,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../dist/android
-          cp app/build/outputs/apk/release/app-release.apk ../dist/android/Texiol-Dexk-Mobile-v1.3.0.apk
-          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/Texiol-Dexk-Mobile-v1.3.0.aab
-          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.3.0.apk > ../dist/android/Texiol-Dexk-Mobile-v1.3.0.apk.sha256
-          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.3.0.aab > ../dist/android/Texiol-Dexk-Mobile-v1.3.0.aab.sha256
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/Texiol-Dexk-Mobile-v1.3.0.apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist/android/Texiol-Dexk-Mobile-v1.3.1.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/Texiol-Dexk-Mobile-v1.3.1.aab
+          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.3.1.apk > ../dist/android/Texiol-Dexk-Mobile-v1.3.1.apk.sha256
+          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.3.1.aab > ../dist/android/Texiol-Dexk-Mobile-v1.3.1.aab.sha256
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/Texiol-Dexk-Mobile-v1.3.1.apk
           printf 'Signing mode: %s\n' "$ANDROID_SIGNING_MODE" > ../dist/android/SIGNING_MODE.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Texiol-Dexk-Mobile-v1.3.0
+          name: Texiol-Dexk-Mobile-v1.3.1
           path: dist/android/*
           if-no-files-found: error

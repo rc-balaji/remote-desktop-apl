@@ -23,19 +23,19 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "1.3.0.0",
-          "product_version": "1.3.0.0"
+          "file_version": "1.3.1.0",
+          "product_version": "1.3.1.0"
         },
         "info": {
           "0409": {
             "CompanyName": "Texiol",
             "FileDescription": "Texiol's Dexk \u2014 consent-based local remote desktop",
-            "FileVersion": "1.3.0.0",
+            "FileVersion": "1.3.1.0",
             "InternalName": "TexiolDexk",
             "LegalCopyright": "Copyright 2026 Texiol",
-            "OriginalFilename": "Texiol-Dexk-v1.3.0.exe",
+            "OriginalFilename": "Texiol-Dexk-v1.3.1.exe",
             "ProductName": "Texiol's Dexk",
-            "ProductVersion": "1.3.0"
+            "ProductVersion": "1.3.1"
           }
         }
       }

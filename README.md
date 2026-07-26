@@ -1,4 +1,4 @@
-# Texiol's Dexk v1.3.0
+# Texiol's Dexk v1.3.1
 
 Consent-based Windows remote support for trusted local networks.
 
@@ -52,7 +52,7 @@ From Windows PowerShell with Go installed:
 Output:
 
 ```text
-dist/Texiol-Dexk-v1.3.0.exe
+dist/Texiol-Dexk-v1.3.1.exe
 ```
 
 ## GitHub build
@@ -60,9 +60,9 @@ dist/Texiol-Dexk-v1.3.0.exe
 Run **Build Dexk Windows and Android**. It produces:
 
 ```text
-Texiol-Dexk-v1.3.0.exe
-Texiol-Dexk-Mobile-v1.3.0.apk
-Texiol-Dexk-Mobile-v1.3.0.aab
+Texiol-Dexk-v1.3.1.exe
+Texiol-Dexk-Mobile-v1.3.1.apk
+Texiol-Dexk-Mobile-v1.3.1.aab
 ```
 
 For a trusted Windows release, configure the Texiol Authenticode certificate secrets before building. See `docs/WINDOWS_DEFENDER_AND_SIGNING.md`.

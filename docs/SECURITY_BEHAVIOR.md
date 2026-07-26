@@ -1,4 +1,4 @@
-# Dexk v1.3.0 security behavior statement
+# Dexk v1.3.1 security behavior statement
 
 - Local LAN/VPN only; no internet relay.
 - Receiver starts only after the host clicks Start receiving.

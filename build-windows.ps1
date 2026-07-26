@@ -1,5 +1,5 @@
 param(
-  [string]$OutputPath = "dist/Texiol-Dexk-v1.3.0.exe"
+  [string]$OutputPath = "dist/Texiol-Dexk-v1.3.1.exe"
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -31,7 +31,7 @@ $hash = (Get-FileHash $OutputPath -Algorithm SHA256).Hash.ToLower()
 $hash | Out-File "$OutputPath.sha256" -Encoding ascii
 @"
 Product: Texiol's Dexk
-Version: 1.3.0
+Version: 1.3.1
 Commit: $commit
 Build UTC: $buildTime
 Channel: $channel

@@ -206,6 +206,8 @@ var (
 	pGlobalLock       = kernel32.NewProc("GlobalLock")
 	pGlobalUnlock     = kernel32.NewProc("GlobalUnlock")
 	pGlobalFree       = kernel32.NewProc("GlobalFree")
+	pGlobalSize       = kernel32.NewProc("GlobalSize")
+	pRtlMoveMemory    = kernel32.NewProc("RtlMoveMemory")
 	pGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
 
 	pGetBestInterface = iphlpapi.NewProc("GetBestInterface")
@@ -633,8 +635,10 @@ func setClipboardText(text string) error {
 		pGlobalFree.Call(h)
 		return errors.New("GlobalLock failed")
 	}
-	dst := unsafe.Slice((*uint16)(unsafe.Pointer(ptr)), len(utf))
-	copy(dst, utf)
+	if len(utf) > 0 {
+		pRtlMoveMemory.Call(ptr, uintptr(unsafe.Pointer(&utf[0])), size)
+		runtime.KeepAlive(utf)
+	}
 	pGlobalUnlock.Call(h)
 	r, _, _ := pSetClipboardData.Call(CF_UNICODETEXT, h)
 	if r == 0 {
@@ -669,12 +673,26 @@ func getClipboardText() (string, error) {
 		return "", errors.New("GlobalLock failed")
 	}
 	defer pGlobalUnlock.Call(h)
-	p := (*[1 << 28]uint16)(unsafe.Pointer(ptr))
+	size, _, _ := pGlobalSize.Call(h)
+	if size == 0 {
+		return "", errors.New("GlobalSize failed")
+	}
+	const maxClipboardBytes = 64 << 20
+	if size > maxClipboardBytes {
+		return "", errors.New("clipboard text is too large")
+	}
+	unitCount := int(size / 2)
+	if unitCount == 0 {
+		return "", nil
+	}
+	units := make([]uint16, unitCount)
+	pRtlMoveMemory.Call(uintptr(unsafe.Pointer(&units[0])), ptr, size)
+	runtime.KeepAlive(units)
 	n := 0
-	for n < len(p) && p[n] != 0 {
+	for n < len(units) && units[n] != 0 {
 		n++
 	}
-	return string(utf16.Decode(p[:n])), nil
+	return string(utf16.Decode(units[:n])), nil
 }
 
 func appDataDirectory() string {

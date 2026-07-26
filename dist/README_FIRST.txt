@@ -1,7 +1,7 @@
-Texiol's Dexk v1.3.0 — Local-only evaluation
+Texiol's Dexk v1.3.1 — Local-only evaluation
 
 Windows executable:
-  Texiol-Dexk-v1.3.0.exe
+  Texiol-Dexk-v1.3.1.exe
 
 Local connection methods:
   - Direct private IPv4 address, such as 10.67.44.83:45911

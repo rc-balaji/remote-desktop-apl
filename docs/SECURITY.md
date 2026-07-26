@@ -1,6 +1,6 @@
 # Security notes
 
-Dexk v1.3.0 is designed for a trusted LAN or trusted VPN. Do not port-forward receiver port `45911` to the public internet.
+Dexk v1.3.1 is designed for a trusted LAN or trusted VPN. Do not port-forward receiver port `45911` to the public internet.
 
 Controls:
 
