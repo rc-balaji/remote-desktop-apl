@@ -1,8 +1,13 @@
 name: Build Windows and Android
+
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
+
+permissions:
+  contents: read
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -11,15 +16,24 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.23.x'
-      - run: go test ./...
-      - shell: pwsh
+      - name: Test Windows engine
+        run: go test ./...
+      - name: Build Windows executable
+        shell: pwsh
         run: ./build-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: LCTRemoteAssist-v0.9.0-Windows
-          path: dist/LCTRemoteAssist-Universal-v0.9.0.exe
+          name: LCTRemoteAssist-v0.9.1-Windows
+          path: dist/LCTRemoteAssist-Universal-v0.9.1.exe
+          if-no-files-found: error
+
   android:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD_SECRET: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS_SECRET: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD_SECRET: ${{ secrets.ANDROID_KEY_PASSWORD }}
     defaults:
       run:
         working-directory: android-controller
@@ -30,12 +44,84 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - run: gradle --no-daemon clean assembleDebug --stacktrace
+
+      - name: Prepare release signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/lctremote-release.jks"
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            if [[ -z "${ANDROID_KEYSTORE_PASSWORD_SECRET:-}" || -z "${ANDROID_KEY_ALIAS_SECRET:-}" || -z "${ANDROID_KEY_PASSWORD_SECRET:-}" ]]; then
+              echo "Android signing secrets are incomplete" >&2
+              exit 1
+            fi
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            STORE_PASS="$ANDROID_KEYSTORE_PASSWORD_SECRET"
+            KEY_ALIAS="$ANDROID_KEY_ALIAS_SECRET"
+            KEY_PASS="$ANDROID_KEY_PASSWORD_SECRET"
+            SIGNING_MODE="persistent-release-key"
+          else
+            STORE_PASS="LCT-CI-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            KEY_ALIAS="lctremote-ci"
+            KEY_PASS="$STORE_PASS"
+            keytool -genkeypair -noprompt \
+              -keystore "$KEYSTORE" \
+              -storepass "$STORE_PASS" \
+              -keypass "$KEY_PASS" \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 4096 -validity 3650 \
+              -dname "CN=LCT Remote CI Evaluation, OU=Engineering, O=La Confianza Technologies, C=IN"
+            SIGNING_MODE="ephemeral-evaluation-key"
+          fi
+          {
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE"
+            echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASS"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASS"
+            echo "ANDROID_SIGNING_MODE=$SIGNING_MODE"
+          } >> "$GITHUB_ENV"
+
+      - name: Build Play-friendly Controller and Host Beta
+        run: >-
+          gradle --no-daemon clean
+          assembleControllerRelease bundleControllerRelease
+          assembleHostRelease bundleHostRelease
+          --stacktrace
+
+      - name: Prepare Android release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ../dist/android
+          cp app/build/outputs/apk/controller/release/app-controller-release.apk ../dist/android/LCTRemote-Controller-v0.9.1.apk
+          cp app/build/outputs/bundle/controllerRelease/app-controller-release.aab ../dist/android/LCTRemote-Controller-v0.9.1.aab
+          cp app/build/outputs/apk/host/release/app-host-release.apk ../dist/android/LCTRemote-Host-Beta-v0.9.1.apk
+          cp app/build/outputs/bundle/hostRelease/app-host-release.aab ../dist/android/LCTRemote-Host-Beta-v0.9.1.aab
+          for f in ../dist/android/*; do sha256sum "$f" > "$f.sha256"; done
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/LCTRemote-Controller-v0.9.1.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/LCTRemote-Host-Beta-v0.9.1.apk
+          printf 'Signing mode: %s\n' "$ANDROID_SIGNING_MODE" > ../dist/android/SIGNING_MODE.txt
+
+      - name: Explain direct-download behavior
+        shell: bash
+        run: |
+          {
+            echo "## Android outputs"
+            echo ""
+            echo "Actions artifacts are downloaded by GitHub as archives. Raw APK direct downloads are published by the tag-based **Publish Direct Release Files** workflow."
+            echo ""
+            echo "- Controller APK: Play-friendly; no Accessibility Service or MediaProjection."
+            echo "- Host Beta APK: sensitive Android-host capability; requires prominent consent and Play Console declarations."
+            echo "- Signing mode: \`$ANDROID_SIGNING_MODE\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: LCTRemoteMobile-v0.9.0-debug-apk
-          path: android-controller/app/build/outputs/apk/debug/app-debug.apk
+          name: LCTRemote-Android-v0.9.1
+          path: dist/android/*
+          if-no-files-found: error

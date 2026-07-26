@@ -1,35 +1,38 @@
-# LCT Remote Mobile v0.9.0
+# LCT Remote Android v0.9.1
 
-Android companion with two journeys:
+Two release variants are built from this module.
 
-## Control a device
+## Controller
 
-- Scan a Windows or Android receiver QR.
-- Manual address and PIN entry.
-- Windows direct-touch and trackpad controller through the receiver web client.
-- Scrollable launcher with Android navigation-bar clearance.
+Package: `com.laconfianza.lctremote.controller`
 
-## Share this phone — Android Host beta
+- QR scan and QR invitation generation.
+- Android controls an approved Windows/Android receiver.
+- No AccessibilityService.
+- No MediaProjection.
+- Recommended first candidate for Google Play Internal testing.
 
-- Explicit MediaProjection screen-sharing consent.
-- Foreground host service on LAN/VPN port 45921.
-- Expiring eight-digit PIN and QR generator.
-- Visible approval dialog for each incoming session.
-- View-only mode by default.
-- Optional accessibility interaction service for taps, swipes, Back, Home, and text.
+## Host Beta
+
+Package: `com.laconfianza.lctremote.host`
+
+- Android screen sharing after MediaProjection consent.
+- Optional approved remote gestures through AccessibilityService.
+- Prominent disclosure shown before Accessibility settings.
+- Requires Google Play sensitive API declarations and review preparation.
 
 ## Build
 
-From the repository root run the GitHub workflow:
-
-```text
-Actions → Build Windows and Android → Run workflow
+```bash
+gradle assembleControllerRelease bundleControllerRelease \
+       assembleHostRelease bundleHostRelease
 ```
 
-Artifact:
+Release signing is configured through environment variables:
 
 ```text
-LCTRemoteMobile-v0.9.0-debug-apk/app-debug.apk
+ANDROID_KEYSTORE_PATH
+ANDROID_KEYSTORE_PASSWORD
+ANDROID_KEY_ALIAS
+ANDROID_KEY_PASSWORD
 ```
-
-This is a LAN/VPN release candidate. Do not expose its ports directly to the public internet.

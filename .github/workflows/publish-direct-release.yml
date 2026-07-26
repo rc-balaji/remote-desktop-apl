@@ -1,0 +1,158 @@
+name: Publish Direct Release Files
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag, for example v0.9.1'
+        required: true
+        default: 'v0.9.1'
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test ./...
+      - name: Build Windows executable
+        shell: pwsh
+        run: ./build-windows.ps1
+      - name: Sign Windows executable when certificate is configured
+        if: ${{ env.WINDOWS_CERTIFICATE_BASE64 != '' }}
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("certificate.pfx", [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          if (-not $signtool) { throw "signtool.exe was not found" }
+          & $signtool sign /fd SHA256 /f certificate.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 dist/LCTRemoteAssist-Universal-v0.9.1.exe
+          if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed" }
+          & $signtool verify /pa /v dist/LCTRemoteAssist-Universal-v0.9.1.exe
+          if ($LASTEXITCODE -ne 0) { throw "Signature verification failed" }
+      - name: Checksums
+        shell: pwsh
+        run: |
+          (Get-FileHash dist/LCTRemoteAssist-Universal-v0.9.1.exe -Algorithm SHA256).Hash.ToLower() |
+            Out-File dist/LCTRemoteAssist-Universal-v0.9.1.exe.sha256 -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            dist/LCTRemoteAssist-Universal-v0.9.1.exe
+            dist/LCTRemoteAssist-Universal-v0.9.1.exe.sha256
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD_SECRET: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS_SECRET: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD_SECRET: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    defaults:
+      run:
+        working-directory: android-controller
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Require persistent Android release key
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" || -z "${ANDROID_KEYSTORE_PASSWORD_SECRET:-}" || -z "${ANDROID_KEY_ALIAS_SECRET:-}" || -z "${ANDROID_KEY_PASSWORD_SECRET:-}" ]]; then
+            echo "Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD secrets before publishing." >&2
+            exit 1
+          fi
+          KEYSTORE="$RUNNER_TEMP/lctremote-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD_SECRET"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS_SECRET"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD_SECRET"
+          } >> "$GITHUB_ENV"
+      - name: Build signed Android release files
+        run: >-
+          gradle --no-daemon clean
+          assembleControllerRelease bundleControllerRelease
+          assembleHostRelease bundleHostRelease
+          --stacktrace
+      - name: Prepare files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ../dist/android
+          cp app/build/outputs/apk/controller/release/app-controller-release.apk ../dist/android/LCTRemote-Controller-v0.9.1.apk
+          cp app/build/outputs/bundle/controllerRelease/app-controller-release.aab ../dist/android/LCTRemote-Controller-v0.9.1.aab
+          cp app/build/outputs/apk/host/release/app-host-release.apk ../dist/android/LCTRemote-Host-Beta-v0.9.1.apk
+          cp app/build/outputs/bundle/hostRelease/app-host-release.aab ../dist/android/LCTRemote-Host-Beta-v0.9.1.aab
+          for f in ../dist/android/*; do sha256sum "$f" > "$f.sha256"; done
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/LCTRemote-Controller-v0.9.1.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/LCTRemote-Host-Beta-v0.9.1.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: dist/android/*
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-release
+          path: release
+      - name: Publish raw EXE, APK and AAB files as direct-download release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then TAG="${{ inputs.tag_name }}"; fi
+          cat > release-notes.md <<'NOTES'
+          ## LCT Remote v0.9.1
+
+          Direct files are attached below.
+
+          - **LCTRemote-Controller** is the Play-friendly Android controller and does not declare Accessibility Service or MediaProjection.
+          - **LCTRemote-Host-Beta** enables Android screen sharing and approved remote gestures; it requires sensitive-permission disclosures and Play Console review.
+          - Android App Bundles (`.aab`) are for Google Play internal/closed testing and production tracks.
+          - APKs are for controlled device testing.
+          NOTES
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "LCT Remote $TAG" --notes-file release-notes.md
+          fi
+          {
+            echo "## Direct downloads published"
+            echo ""
+            echo "Open the repository Releases page and download the raw .apk/.aab/.exe asset directly. GitHub Actions artifacts remain archived by design."
+          } >> "$GITHUB_STEP_SUMMARY"

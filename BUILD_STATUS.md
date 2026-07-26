@@ -1,27 +1,30 @@
-# Build Status — v0.9.0 Universal Pairing RC
+# Build Status — v0.9.1 Play-Safe Packaging RC
 
-## Verified in this environment
+## Implemented
 
-- Go formatting: passed.
-- Go unit tests: passed.
-- Windows x64 cross-compilation: passed.
-- Windows output: `dist/LCTRemoteAssist-Universal-v0.9.0.exe`.
-- Windows PE verification: passed.
-- Host JavaScript syntax: passed.
-- Remote JavaScript syntax: passed.
+- Android product split into Controller and Host Beta flavors.
+- Controller flavor excludes AccessibilityService, MediaProjection, and foreground host service from its compiled source set and manifest.
+- Host Beta includes explicit user consent, foreground screen-sharing flow, and prominent AccessibilityService disclosure.
+- Release-mode APK and AAB workflows.
+- Persistent Android signing-key support through GitHub Secrets.
+- Ephemeral evaluation signing for ordinary CI when secrets are absent.
+- Direct raw APK/AAB/EXE publishing through GitHub Releases.
+- Windows output renamed to `dist/LCTRemoteAssist-Universal-v0.9.1.exe`.
+
+## Validation performed in this environment
+
+- GitHub workflow YAML parsing: passed.
+- Go tests: passed.
+- Windows x86-64 cross-build: passed; PE32+ GUI executable generated.
+- Android source-set and manifest structure inspection: passed.
+- Android Java structural syntax check: passed.
 - Workflow YAML parsing: passed.
-- Signed-workflow `secrets` condition defect: removed.
-- Android Java parser-level syntax scan: no parse errors detected.
-- Android manifest and XML resource parsing: passed.
+- Sensitive permission separation check: passed.
 
-## Not verified in this environment
+## Environment limitation
 
-The Android SDK and Gradle runtime are not installed locally, so the APK was not compiled here. The root GitHub Actions workflow installs Android SDK 36, Gradle 8.13, and builds `app-debug.apk`.
+The local container does not currently include the Android SDK/Gradle toolchain. The Android variants must be compiled by the included GitHub Actions workflow. The workflow verifies both APK signatures with `apksigner`.
 
-Android Host requires physical-device validation for:
+## Distribution truth
 
-- MediaProjection consent and foreground-service behavior.
-- Camera QR scanning.
-- Accessibility-service touch dispatch.
-- Rotation and different OEM power-management policies.
-- Long-running capture/network soak tests.
+A signed release and Controller/Host separation reduce Play Protect risk, but cannot guarantee that a newly sideloaded low-reputation application will never receive a warning. Google Play Internal/Closed testing is the recommended install path.

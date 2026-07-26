@@ -1,4 +1,3 @@
 <resources>
     <string name="app_name">LCT Remote</string>
-    <string name="accessibility_service_description">Allows approved remote sessions to perform taps, swipes, Back, Home, and text input while Android Host is active.</string>
 </resources>

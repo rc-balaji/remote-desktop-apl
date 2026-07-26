@@ -1,86 +1,75 @@
-# LCT Remote Assist v0.9.0 — Universal Pairing RC
+# LCT Remote Assist v0.9.1 — Play-Safe Packaging RC
 
-A single-repository remote-support release candidate containing:
+Single repository containing:
 
-- Windows receiver and PC-to-PC controller shell.
-- Android controller for Windows.
-- Android Host beta for PC-to-phone viewing and consent-based interaction.
-- QR generation and QR scanning on both Windows and Android.
+- Windows receiver/controller engine.
+- Android **Controller** release variant.
+- Android **Host Beta** release variant.
+- QR pairing in both receive/control journeys.
+- GitHub Actions builds and direct GitHub Release publishing.
 
-## Pairing model
+## Why there are two Android APKs
 
-### Windows receives
+The earlier universal APK combined ordinary controller features with sensitive Android-host capabilities. v0.9.1 separates them:
 
-1. Open the Windows app.
-2. Choose **Receive** and start receiving.
-3. Windows shows an expiring QR and PIN.
-4. Android scans the QR, or another Windows PC uses **Connect → Scan pairing QR**.
-5. Windows displays final approval.
+| Android package | Purpose | Sensitive host APIs |
+|---|---|---|
+| `LCTRemote-Controller-v0.9.1.apk` | Android → Windows/approved host | No AccessibilityService, no MediaProjection |
+| `LCTRemote-Host-Beta-v0.9.1.apk` | Windows/Android → Android | MediaProjection and optional AccessibilityService |
 
-### Android receives — Host beta
+Use **Controller** for normal phone testing and Play Internal testing first. Use **Host Beta** only on approved test devices and complete the Play Console sensitive-API declarations before store submission.
 
-1. Open the Android app and choose **Start Android Host**.
-2. Approve Android's screen-sharing prompt.
-3. Optionally enable the **LCT Remote interaction service** for taps, swipes, Back, Home, and text input.
-4. Android shows an expiring QR and PIN.
-5. A Windows PC or another Android device scans the QR.
-6. Keep LCT Remote visible on the phone for the final approval prompt.
+## Build in GitHub Actions
 
-## Important Android Host limitations
-
-Android Host is a beta LAN/VPN implementation:
-
-- It requires explicit MediaProjection screen-sharing consent for each host run.
-- Touch control requires the user to enable the accessibility interaction service.
-- If the interaction service is disabled, the session remains view-only.
-- Keep the Android app open while approving a new connection.
-- Do not expose ports 45911 or 45921 directly to the public internet.
-
-## Repository layout
-
-```text
-cmd/lctremote/                  Windows engine and browser shell
-android-controller/             Android controller + Android Host beta
-.github/workflows/build-all.yml Builds EXE and APK
-.github/workflows/build-signed-release.yml
-                                Optional Authenticode Windows release
-winres/                         Windows resource metadata
-```
-
-## Build both products in GitHub Actions
-
-Open:
+Run:
 
 ```text
 Actions → Build Windows and Android → Run workflow
 ```
 
-Artifacts:
+Outputs:
 
 ```text
-LCTRemoteAssist-v0.9.0-Windows
-LCTRemoteMobile-v0.9.0-debug-apk
+LCTRemoteAssist-v0.9.1-Windows
+LCTRemote-Android-v0.9.1
 ```
 
-## Signed Windows workflow
-
-The signed workflow no longer references `secrets.*` directly in a step condition. Certificate secrets are mapped to job environment variables and the conditions check `env.WINDOWS_CERTIFICATE_BASE64`.
-
-Optional repository secrets:
+GitHub Actions artifacts are archives. For raw direct-download `.apk`, `.aab`, and `.exe` files, configure release-signing secrets and run:
 
 ```text
-WINDOWS_CERTIFICATE_BASE64
-WINDOWS_CERTIFICATE_PASSWORD
+Actions → Publish Direct Release Files
 ```
 
-Without these secrets, the workflow produces an explicitly marked unsigned evaluation build.
+or push a tag:
 
-## Android launch hardening
-
-v0.9 removes API-30-only window classes from the launcher path, uses a scrollable native home screen, and records uncaught failures privately at:
-
-```text
-Android app private files/last_crash.txt
+```bash
+git tag v0.9.1
+git push origin v0.9.1
 ```
 
-A startup exception is caught and rendered as a diagnostic screen instead of silently closing the activity.
+Then download the raw files from the repository **Releases** page.
+
+## Required Android release secrets
+
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+Without those secrets, the normal build workflow creates a release-mode APK using an ephemeral evaluation key. It can be used for one build test, but future APKs will not update it because the signing identity changes. Production and Play releases require a persistent key.
+
+## Security and consent
+
+- No hidden mode or unattended access.
+- Screen sharing starts only after the Android system MediaProjection prompt.
+- Host Beta shows a prominent AccessibilityService disclosure before opening Settings.
+- Every incoming session requires visible host approval.
+- Controller variant does not compile or declare Android-host services.
+- Current direct networking is intended for trusted LAN/VPN use.
+
+Read:
+
+- `docs/PLAY_PROTECT_AND_GOOGLE_PLAY.md`
+- `docs/SECURITY.md`
+- `docs/TEST_PLAN.md`
+- `docs/PRIVACY_POLICY_TEMPLATE.md`

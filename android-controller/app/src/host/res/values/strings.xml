@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">LCT Remote Host Beta</string>
+    <string name="accessibility_service_description">During a visible, user-approved remote support session, allows requested taps, swipes, Back, Home, and text input. It does not act autonomously or approve permissions.</string>
+</resources>

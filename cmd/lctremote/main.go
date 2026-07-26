@@ -27,7 +27,7 @@ import (
 
 const (
 	appName       = "LCT Remote Assist"
-	appVersion    = "0.9.0 Universal Pairing RC"
+	appVersion    = "0.9.1 Universal Pairing RC"
 	hostUIPort    = 45910
 	remotePort    = 45911
 	maxUploadSize = 100 << 20

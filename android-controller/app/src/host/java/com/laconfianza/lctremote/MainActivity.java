@@ -352,7 +352,7 @@ public final class MainActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         Button accessibility = button("Interaction service", false);
-        accessibility.setOnClickListener(v -> openAccessibilitySettings());
+        accessibility.setOnClickListener(v -> showAccessibilityDisclosure());
         hostToggle = button("Start Android Host", true);
         hostToggle.setOnClickListener(v -> toggleAndroidHost());
         actions.addView(accessibility, new LinearLayout.LayoutParams(0, dp(54), .45f));
@@ -714,6 +714,26 @@ public final class MainActivity extends Activity {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("LCT Remote", value));
         toast(message);
+    }
+
+    private void showAccessibilityDisclosure() {
+        TextView disclosure = text(
+            "LCT Remote Host uses Android Accessibility Service only after you enable it, and only during a visible, user-approved remote-support session. " +
+            "It performs taps, swipes, Back/Home actions, and text entry requested by the connected controller. " +
+            "It does not approve permissions, read passwords, make autonomous decisions, or hide the active screen-sharing notification. " +
+            "You can disable the service at any time in Android Settings.",
+            14,
+            Color.rgb(30, 30, 30),
+            Typeface.NORMAL
+        );
+        disclosure.setPadding(dp(20), dp(8), dp(20), dp(4));
+        disclosure.setLineSpacing(dp(3), 1f);
+        new AlertDialog.Builder(this)
+            .setTitle("Accessibility Service disclosure")
+            .setView(disclosure)
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("I understand — open Settings", (dialog, which) -> openAccessibilitySettings())
+            .show();
     }
 
     private void openAccessibilitySettings() {

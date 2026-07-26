@@ -12,5 +12,5 @@ go-winres make --in winres/winres.json --out cmd/lctremote/rsrc
 $commit = (git rev-parse --short=12 HEAD 2>$null); if (-not $commit) { $commit = "local" }
 $buildTime = (Get-Date).ToUniversalTime().ToString("o")
 $ld = "-H=windowsgui -X main.buildCommit=$commit -X main.buildTime=$buildTime -X main.buildChannel=unsigned-local"
-go build -trimpath -buildvcs=false -ldflags $ld -o "dist/LCTRemoteAssist-Universal-v0.9.0.exe" ./cmd/lctremote
-Get-FileHash "dist/LCTRemoteAssist-Universal-v0.9.0.exe" -Algorithm SHA256
+go build -trimpath -buildvcs=false -ldflags $ld -o "dist/LCTRemoteAssist-Universal-v0.9.1.exe" ./cmd/lctremote
+Get-FileHash "dist/LCTRemoteAssist-Universal-v0.9.1.exe" -Algorithm SHA256

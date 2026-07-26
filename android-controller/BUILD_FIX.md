@@ -1,4 +1,4 @@
-# Android and workflow fixes — v0.9.0
+# Android and workflow fixes — v0.9.1
 
 - Replaced invalid `IntentIntegrator.QR_CODE_TYPES` with `BarcodeFormat.QR_CODE.name()`.
 - Removed API-30-only inset classes from the Android launcher path.
