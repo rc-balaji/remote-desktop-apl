@@ -11,7 +11,7 @@
   <header class="appbar">
     <div class="brand-lockup">
       <div class="brand-mark"><span>L</span></div>
-      <div><strong>LCT Remote Assist</strong><small>Collaborative Edition</small></div>
+      <div><strong>LCT Remote Assist</strong><small>Pairing Release Candidate</small></div>
     </div>
     <nav class="topnav" aria-label="Primary">
       <button class="nav-item active" data-page="home"><span class="nav-icon">⌂</span><span>Home</span></button>
@@ -31,11 +31,17 @@
     <section id="page-home" class="page active">
       <div class="welcome-row">
         <div>
-          <span class="eyebrow">REMOTE WORKSPACE</span>
+          <span class="eyebrow">SECURE REMOTE WORKSPACE</span>
           <h1>Connect, collaborate, and support.</h1>
           <p>Use one desktop app to control another PC, receive support, manage participant cursors, and exchange files.</p>
         </div>
         <div class="health-card"><span class="health-ring"></span><div><small>Engine health</small><strong id="engineState">Responsive</strong></div><span id="uptimeHome" class="health-meta">0m uptime</span></div>
+      </div>
+
+      <div class="security-posture">
+        <div class="security-posture-icon">✓</div>
+        <div><strong>Consent-first security is active</strong><p>Receiving starts manually, every session needs an expiring PIN and visible approval, and sensitive permissions start disabled.</p></div>
+        <div class="security-posture-meta"><span id="buildChannel">Unsigned evaluation</span><small id="buildVersion">v0.8.0</small></div>
       </div>
 
       <div class="primary-actions">
@@ -109,12 +115,21 @@
           <div class="receive-state"><span id="receivePulse" class="receive-pulse"></span><div><small>RECEIVER STATUS</small><strong id="receiveStateText">Paused</strong><p id="receiveStateDetail">Start receiving to create fresh connection credentials.</p></div></div>
           <div class="credential-list">
             <label><span>Direct address</span><div class="credential-row"><input id="address" readonly><button data-copy="address" class="copy-button">Copy</button></div></label>
-            <label><span>One-time PIN</span><div class="credential-row"><input id="pin" class="pin-value" readonly><button data-copy="pin" class="copy-button">Copy</button></div></label>
+            <label><span>One-time PIN <small id="pinExpiry" class="credential-note">rotates automatically</small></span><div class="credential-row"><input id="pin" class="pin-value" readonly><button data-copy="pin" class="copy-button">Copy</button></div></label>
             <label><span>Device ID</span><div class="credential-row"><input id="deviceId" readonly><button data-copy="deviceId" class="copy-button">Copy</button></div></label>
           </div>
           <div class="consent-banner"><span>◉</span><div><strong>Approval remains mandatory</strong><p>Knowing the PIN alone does not start a session. Windows shows a visible Yes/No request.</p></div></div>
         </article>
-        <article class="panel permission-summary"><div class="panel-head"><div><span class="panel-kicker">SESSION CAPABILITIES</span><h3>What approved participants can do</h3></div><button class="text-button" data-go="settings">Edit</button></div><div id="receivePermissionSummary" class="capability-list"></div></article>
+        <div class="receive-side-stack">
+          <article class="panel pairing-panel">
+            <div class="panel-head"><div><span class="panel-kicker">SCAN & CONNECT</span><h3>Pair a phone instantly</h3></div><span id="pairingBadge" class="soft-badge">Paused</span></div>
+            <div class="pairing-content">
+              <div class="qr-shell"><img id="pairingQr" alt="Pairing QR code" draggable="false"><div id="qrPlaceholder" class="qr-placeholder"><span>▦</span><strong>Start receiving</strong><small>A fresh QR appears with the expiring PIN.</small></div></div>
+              <div class="pairing-copy"><strong>Scan from LCT Remote Mobile</strong><p>The QR contains the LAN address and the current one-time PIN. The Windows approval prompt is still mandatory.</p><div class="pairing-actions"><button id="copyPairLink" class="secondary-button">Copy pairing link</button><button id="downloadPairQr" class="text-button">Save QR</button></div></div>
+            </div>
+          </article>
+          <article class="panel permission-summary"><div class="panel-head"><div><span class="panel-kicker">SESSION CAPABILITIES</span><h3>What approved participants can do</h3></div><button class="text-button" data-go="settings">Edit</button></div><div id="receivePermissionSummary" class="capability-list"></div></article>
+        </div>
       </div>
     </section>
 
@@ -134,6 +149,7 @@
       <div class="settings-grid">
         <article class="panel"><div class="panel-head"><div><span class="panel-kicker">HOST PERMISSIONS</span><h3>Session capabilities</h3></div></div><div id="permissionPage" class="settings-list"></div></article>
         <article class="panel"><div class="panel-head"><div><span class="panel-kicker">ENGINE TELEMETRY</span><h3>Live diagnostics</h3></div></div><div class="diagnostic-grid"><div><span>Capture FPS</span><strong id="diagFps">0</strong></div><div><span>Capture time</span><strong><span id="diagMs">0</span> ms</strong></div><div><span>Frame sequence</span><strong id="diagSeq">0</strong></div><div><span>Uptime</span><strong id="diagUptime">0m</strong></div></div></article>
+        <article class="panel trust-panel"><div class="panel-head"><div><span class="panel-kicker">TRUST CENTER</span><h3>Release posture</h3></div><span id="signatureBadge" class="soft-badge warning">Unsigned</span></div><div class="trust-list"><div><span>Visible approval</span><strong>Required</strong></div><div><span>Unattended access</span><strong>Disabled</strong></div><div><span>Automatic startup</span><strong>Disabled</strong></div><div><span>Build channel</span><strong id="settingsBuildChannel">—</strong></div><div><span>Build commit</span><strong id="settingsBuildCommit">—</strong></div></div></article>
       </div>
       <article class="panel"><div class="panel-head"><div><span class="panel-kicker">ENGINE LOG</span><h3>Detailed local events</h3></div></div><div id="fullLog" class="activity-list dense"></div></article>
     </section>

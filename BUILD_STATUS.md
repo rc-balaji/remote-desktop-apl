@@ -1,25 +1,31 @@
-# Build status — v0.6.0
+# Build status — v0.8.0
 
 ## Windows
 
-- Go source formatting: passed
-- `go test ./...`: passed
-- Windows amd64 cross-compilation: passed
-- Output type: PE32+ Windows GUI, x86-64
-- API smoke test: passed
-- Two simultaneous sessions with separate cursor colours: passed in the Linux platform test harness
-- Pointer-to-Control mode transition: passed in the API test harness
-
-The Windows overlay and real mouse/input behavior require physical Windows testing because this build environment is Linux.
+- Go tests: passed
+- Go vet: passed
+- JavaScript syntax validation: passed
+- QR symbol generated and decoded with OpenCV during build validation: passed
+- Host API smoke test: passed
+- Pairing URI generation: passed
+- QR SVG endpoint: passed
+- Windows x86-64 cross-compilation: passed
+- Output: `dist/LCTRemoteAssist-Pairing-v0.8.0.exe`
+- Signing: unsigned evaluation build
 
 ## Android
 
-- Android project generated
-- JavaScript syntax validation: passed
-- GitHub Actions APK workflow included
-- APK not compiled in this environment because Android SDK and Gradle are not installed here
-- Physical Android touch testing remains required
+- Source updated to version 0.8.0.
+- QR scanner integration: included using ZXing Android Embedded 4.3.0.
+- Deep-link pairing handler: included.
+- System-bar and fullscreen transitions: updated.
+- An Android SDK was not available in the local build container, so an APK was not compiled locally.
+- GitHub Actions workflow is included to build `app-debug.apk`.
 
-## Production readiness
+## Physical tests still required
 
-This is an engineering prototype for controlled testing, not a production AnyDesk replacement. It still requires signed releases, security review, crash reporting, sustained Windows/Android soak testing, NAT traversal, relay services, TLS, and a privileged Windows service for advanced system scenarios.
+- Multiple Android navigation modes: gesture navigation and three-button navigation.
+- Camera permission denial/retry.
+- QR scan from different screen brightness levels.
+- Direct touch on high-DPI and multi-monitor Windows hosts.
+- One-hour Windows/Android session soak test.

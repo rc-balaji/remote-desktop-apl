@@ -1,44 +1,35 @@
-# Architecture — v0.5 BrowserShell
+# Architecture — v0.8 Pairing RC
 
-## Stability boundary
+## Desktop boundary
 
-The old builds combined custom Win32 painting, layout, networking and media work in one process/message loop. v0.5 deliberately removes that UI implementation.
+The Windows executable runs a background engine and opens the local host dashboard in an Edge/Chrome app window. The browser renderer owns layout and canvas rendering; the Go engine owns receiving state, consent, capture, input, sessions, clipboard, files and pairing credentials.
 
-### Process responsibilities
+No network write, JPEG decode, QR generation or screen capture runs on a Win32 UI message loop.
 
-**Browser UI process**
-- Layout, typography, controls and canvas rendering
-- Copy/paste interactions
-- Mobile touch gestures and keyboard UI
-- Long-polling for the newest frame
+## Session flow
 
-**Headless Windows engine**
-- Host state and one-time PIN
-- Windows approval dialog
-- Screen capture and JPEG encoding worker
-- Input injection worker endpoints
-- Clipboard and file receiving
-- Session expiry, rate limiting and audit log
+1. The host manually starts receiving.
+2. The engine generates an eight-digit PIN with a five-minute expiry.
+3. The Receive page shows the direct LAN address and a QR containing address, PIN, expiry and device ID.
+4. A controller enters the credentials or scans the QR.
+5. Windows shows a native approval request.
+6. The approved session begins in Pointer mode.
+7. Control, clipboard and file capabilities remain governed by host toggles.
 
-A browser renderer crash or slow JavaScript task does not block the capture engine. A slow capture does not block browser input handling.
+## QR pairing
+
+The QR generator is compiled into the Go executable and uses a bounded QR Code Model 2 profile. It does not fetch scripts or images from a third-party server. Old QR codes stop working when the PIN expires, receiving is restarted, or a successful connection rotates the PIN.
 
 ## Frame pipeline
 
-1. Capture worker checks whether an approved session exists.
-2. Desktop is captured in a reusable GDI buffer.
-3. A sampled hash suppresses unchanged screens.
-4. Changed screens are encoded at a bounded width and quality.
-5. Only the newest `Frame` is retained by `FrameHub`.
-6. Each browser requests `after=<last-sequence>` and receives only a newer frame.
-7. No historical frame queue exists, so latency cannot accumulate into a multi-second backlog.
+- Capture and JPEG encoding happen in a worker.
+- Only the newest frame is retained.
+- Controllers long-poll by frame sequence.
+- Static frames are suppressed.
+- No historical frame backlog is accumulated.
 
-This is still JPEG/GDI rather than the final hardware-video architecture. The next production media engine should use Windows Graphics Capture/Desktop Duplication, Media Foundation H.264/AV1 and QUIC/WebRTC.
+## Android controller
 
-## Consent and safety
+The Android shell provides native address/QR onboarding and hosts the controller web interface in a WebView. Active sessions use immersive mode; onboarding uses fitted system bars and a scrollable safe-area layout.
 
-- Receiving is off by default.
-- A PIN changes every time receiving starts.
-- Every connection displays a native Windows Yes/No prompt.
-- Control, clipboard and file receiving can be revoked live.
-- Sessions expire after inactivity.
-- No service, startup task, stealth mode or unattended password is installed.
+The Android app is controller-only in v0.8. Android hosting is intentionally separated because it requires MediaProjection capture consent and an explicitly enabled accessibility interaction service.

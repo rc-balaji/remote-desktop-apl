@@ -47,7 +47,7 @@ func localIPv4() string {
 	}
 	return "127.0.0.1"
 }
-func approveConnection(name, ip string) bool { return true }
+func approveConnection(name, ip string, permissions PermissionSet) bool { return true }
 
 type InputEvent struct {
 	Type   string  `json:"type"`

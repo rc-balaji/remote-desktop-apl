@@ -2,6 +2,7 @@ package com.laconfianza.lctremote;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -22,6 +23,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -40,9 +43,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
+
 public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 701;
-    private static final String PREFS = "lct_remote_v6";
+    private static final String PREFS = "lct_remote_v8";
     private static final String KEY_ADDRESS = "address";
 
     private final int background = Color.rgb(9, 13, 22);
@@ -67,6 +73,7 @@ public final class MainActivity extends Activity {
         window.setNavigationBarColor(background);
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         showAddressScreen();
+        handlePairingIntent(getIntent());
     }
 
     private int dp(int value) {
@@ -179,6 +186,25 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams promptParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         promptParams.topMargin = dp(7);
         card.addView(prompt, promptParams);
+
+        Button scanQr = new Button(this);
+        scanQr.setText("Scan pairing QR   ▦");
+        scanQr.setTextColor(Color.WHITE);
+        scanQr.setTextSize(15);
+        scanQr.setTypeface(Typeface.DEFAULT_BOLD);
+        scanQr.setAllCaps(false);
+        scanQr.setBackground(rounded(brand, 14));
+        LinearLayout.LayoutParams scanParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+        scanParams.topMargin = dp(22);
+        card.addView(scanQr, scanParams);
+        scanQr.setOnClickListener(v -> scanPairingQr());
+
+        TextView manualDivider = text("OR CONNECT MANUALLY", 9, Color.rgb(101, 116, 144), Typeface.BOLD);
+        manualDivider.setGravity(Gravity.CENTER);
+        manualDivider.setLetterSpacing(.1f);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dividerParams.topMargin = dp(18);
+        card.addView(manualDivider, dividerParams);
 
         TextView label = text("REMOTE ADDRESS", 9, Color.rgb(129, 143, 168), Typeface.BOLD);
         label.setLetterSpacing(.08f);
@@ -312,6 +338,11 @@ public final class MainActivity extends Activity {
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void openController(String rawAddress) {
+        openController(rawAddress, null);
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void openController(String rawAddress, String pairingPin) {
         String address = normalizeAddress(rawAddress);
         if (address.isEmpty()) {
             Toast.makeText(this, "Enter the Windows direct address", Toast.LENGTH_SHORT).show();
@@ -339,7 +370,7 @@ public final class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " LCTRemoteMobile/0.6");
+        settings.setUserAgentString(settings.getUserAgentString() + " LCTRemoteMobile/0.8");
         webView.addJavascriptInterface(new NativeBridge(), "LCTNative");
 
         progressBar = new ProgressBar(this);
@@ -384,7 +415,69 @@ public final class MainActivity extends Activity {
         });
         setContentView(root);
         String separator = address.contains("?") ? "&" : "?";
-        webView.loadUrl(address + separator + "client=mobile&name=Android%20phone");
+        String controllerUrl = address + separator + "client=mobile&name=Android%20phone";
+        if (pairingPin != null && !pairingPin.trim().isEmpty()) {
+            controllerUrl += "&pairPin=" + Uri.encode(pairingPin.trim()) + "&autoPair=1";
+        }
+        webView.loadUrl(controllerUrl);
+    }
+
+    private void scanPairingQr() {
+        IntentIntegrator integrator = new IntentIntegrator(this);
+        integrator.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE_TYPES);
+        integrator.setPrompt("Scan the QR shown on the Windows Receive page");
+        integrator.setBeepEnabled(false);
+        integrator.setOrientationLocked(false);
+        integrator.setBarcodeImageEnabled(false);
+        integrator.initiateScan();
+    }
+
+    private void handlePairingIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri uri = intent.getData();
+        if ("lctremote".equalsIgnoreCase(uri.getScheme()) && "pair".equalsIgnoreCase(uri.getHost())) {
+            confirmPairingUri(uri.toString());
+        }
+    }
+
+    private void confirmPairingUri(String raw) {
+        try {
+            Uri uri = Uri.parse(raw);
+            if (!"lctremote".equalsIgnoreCase(uri.getScheme()) || !"pair".equalsIgnoreCase(uri.getHost())) {
+                throw new IllegalArgumentException("This is not an LCT Remote pairing QR");
+            }
+            String address = uri.getQueryParameter("a");
+            String pin = uri.getQueryParameter("p");
+            String device = uri.getQueryParameter("d");
+            String expiryRaw = uri.getQueryParameter("e");
+            if (address == null || address.trim().isEmpty() || pin == null || !pin.matches("\\d{8}")) {
+                throw new IllegalArgumentException("The pairing QR is incomplete");
+            }
+            if (expiryRaw != null) {
+                long expiry = Long.parseLong(expiryRaw);
+                if (System.currentTimeMillis() / 1000L > expiry) {
+                    throw new IllegalArgumentException("This pairing QR has expired. Generate a fresh QR on Windows.");
+                }
+            }
+            final String finalAddress = address;
+            final String finalPin = pin;
+            String hostLabel = device == null || device.isEmpty() ? address : "Windows device " + device;
+            new AlertDialog.Builder(this)
+                .setTitle("Connect to " + hostLabel + "?")
+                .setMessage("The address and one-time PIN will be filled automatically. Windows will still show a final approval request.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Connect", (dialog, which) -> openController(finalAddress, finalPin))
+                .show();
+        } catch (Exception error) {
+            Toast.makeText(this, error.getMessage() == null ? "Unable to read pairing QR" : error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handlePairingIntent(intent);
     }
 
     private final class NativeBridge {
@@ -416,20 +509,39 @@ public final class MainActivity extends Activity {
     }
 
     private void enterImmersive() {
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
-            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        );
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            );
+        }
     }
 
     private void exitImmersive() {
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(true);
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) controller.show(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        IntentResult scanResult = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
+        if (scanResult != null) {
+            if (scanResult.getContents() != null) confirmPairingUri(scanResult.getContents());
+            return;
+        }
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == FILE_CHOOSER_REQUEST && fileChooserCallback != null) {
             Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);

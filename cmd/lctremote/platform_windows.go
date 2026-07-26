@@ -33,6 +33,7 @@ const (
 	MB_SETFOREGROUND       = 0x00010000
 	IDYES                  = 6
 	MOUSEEVENTF_MOVE       = 0x0001
+	MOUSEEVENTF_ABSOLUTE   = 0x8000
 	MOUSEEVENTF_LEFTDOWN   = 0x0002
 	MOUSEEVENTF_LEFTUP     = 0x0004
 	MOUSEEVENTF_RIGHTDOWN  = 0x0008
@@ -152,8 +153,6 @@ var (
 	pSetCursorPos               = user32.NewProc("SetCursorPos")
 	pGetCursorInfo              = user32.NewProc("GetCursorInfo")
 	pDrawIconEx                 = user32.NewProc("DrawIconEx")
-	pMouseEvent                 = user32.NewProc("mouse_event")
-	pKeybdEvent                 = user32.NewProc("keybd_event")
 	pSendInput                  = user32.NewProc("SendInput")
 	pMessageBoxW                = user32.NewProc("MessageBoxW")
 	pOpenClipboard              = user32.NewProc("OpenClipboard")
@@ -378,9 +377,19 @@ func localIPv4() string {
 	return "127.0.0.1"
 }
 
-func approveConnection(name, ip string) bool {
+func approveConnection(name, ip string, permissions PermissionSet) bool {
 	title, _ := syscall.UTF16PtrFromString(appName + " — Connection request")
-	message := fmt.Sprintf("%s (%s) wants to view this computer.\n\nThe session requires the one-time PIN and will remain visibly logged.\n\nAllow this connection?", name, ip)
+	capabilities := []string{"View screen", "Separate collaboration pointer"}
+	if permissions.Control {
+		capabilities = append(capabilities, "Mouse and keyboard control")
+	}
+	if permissions.Clipboard {
+		capabilities = append(capabilities, "Clipboard text")
+	}
+	if permissions.Files {
+		capabilities = append(capabilities, "File transfer")
+	}
+	message := fmt.Sprintf("%s (%s) wants to connect to this computer.\n\nEnabled capabilities:\n• %s\n\nThe request used a time-limited one-time PIN. Every action remains visibly logged.\n\nAllow this connection?", name, ip, strings.Join(capabilities, "\n• "))
 	text, _ := syscall.UTF16PtrFromString(message)
 	r, _, _ := pMessageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), MB_YESNO|MB_ICONQUESTION|MB_SETFOREGROUND)
 	return r == IDYES
@@ -399,14 +408,37 @@ type InputEvent struct {
 	Text   string  `json:"text,omitempty"`
 }
 
+func sendInputEvents(inputs []INPUT) error {
+	if len(inputs) == 0 {
+		return nil
+	}
+	r, _, err := pSendInput.Call(uintptr(len(inputs)), uintptr(unsafe.Pointer(&inputs[0])), unsafe.Sizeof(INPUT{}))
+	if int(r) != len(inputs) {
+		return fmt.Errorf("SendInput accepted %d of %d events: %v", r, len(inputs), err)
+	}
+	return nil
+}
+
+func mouseInput(dx, dy int32, data, flags uint32) INPUT {
+	in := INPUT{Type: INPUT_MOUSE}
+	*(*MOUSEINPUT)(unsafe.Pointer(&in.Data[0])) = MOUSEINPUT{Dx: dx, Dy: dy, MouseData: data, DwFlags: flags}
+	return in
+}
+
+func keyInput(vk uint16, flags uint32) INPUT {
+	in := INPUT{Type: INPUT_KEYBOARD}
+	*(*KEYBDINPUT)(unsafe.Pointer(&in.Data[0])) = KEYBDINPUT{WVk: vk, DwFlags: flags}
+	return in
+}
+
 func applyInput(e InputEvent) error {
 	switch e.Type {
 	case "move_abs":
-		x := int32(e.X * float64(maxInt(1, screenWidth()-1)))
-		y := int32(e.Y * float64(maxInt(1, screenHeight()-1)))
-		pSetCursorPos.Call(uintptr(x), uintptr(y))
+		x := int32(clamp01(e.X) * 65535.0)
+		y := int32(clamp01(e.Y) * 65535.0)
+		return sendInputEvents([]INPUT{mouseInput(x, y, 0, MOUSEEVENTF_MOVE|MOUSEEVENTF_ABSOLUTE)})
 	case "move_rel":
-		pMouseEvent.Call(MOUSEEVENTF_MOVE, uintptr(e.DX), uintptr(e.DY), 0, 0)
+		return sendInputEvents([]INPUT{mouseInput(e.DX, e.DY, 0, MOUSEEVENTF_MOVE)})
 	case "button":
 		var flag uint32
 		switch e.Button {
@@ -431,21 +463,20 @@ func applyInput(e InputEvent) error {
 		default:
 			return errors.New("unknown mouse button")
 		}
-		pMouseEvent.Call(uintptr(flag), 0, 0, 0, 0)
+		return sendInputEvents([]INPUT{mouseInput(0, 0, 0, flag)})
 	case "wheel":
-		pMouseEvent.Call(MOUSEEVENTF_WHEEL, 0, 0, uintptr(uint32(e.Delta)), 0)
+		return sendInputEvents([]INPUT{mouseInput(0, 0, uint32(e.Delta), MOUSEEVENTF_WHEEL)})
 	case "key":
-		flags := uintptr(0)
+		flags := uint32(0)
 		if !e.Down {
 			flags = KEYEVENTF_KEYUP
 		}
-		pKeybdEvent.Call(uintptr(e.Key), 0, flags, 0)
+		return sendInputEvents([]INPUT{keyInput(e.Key, flags)})
 	case "text":
 		return sendUnicodeText(e.Text)
 	default:
 		return errors.New("unknown input event")
 	}
-	return nil
 }
 
 func sendUnicodeText(text string) error {
@@ -458,9 +489,8 @@ func sendUnicodeText(text string) error {
 		*(*KEYBDINPUT)(unsafe.Pointer(&down.Data[0])) = kd
 		*(*KEYBDINPUT)(unsafe.Pointer(&up.Data[0])) = ku
 		inputs := [2]INPUT{down, up}
-		r, _, err := pSendInput.Call(2, uintptr(unsafe.Pointer(&inputs[0])), unsafe.Sizeof(INPUT{}))
-		if r != 2 {
-			return fmt.Errorf("SendInput failed: %v", err)
+		if err := sendInputEvents(inputs[:]); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -587,7 +617,7 @@ func runCursorOverlay() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	instance, _, _ := pGetModuleHandleW.Call(0)
-	className, _ := syscall.UTF16PtrFromString("LCTRemoteCursorOverlayV6")
+	className, _ := syscall.UTF16PtrFromString("LCTRemoteCursorOverlayV7")
 	overlayWndProc = syscall.NewCallback(cursorOverlayProc)
 	bg, _, _ := pCreateSolidBrush.Call(overlayKeyColor)
 	wc := WNDCLASSEXW{

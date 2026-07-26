@@ -1,44 +1,37 @@
-# Windows and mobile test plan
+# Windows and Android test plan — v0.8
 
-## Clean start
+## Windows receive and QR
 
-1. Close every v0.1–v0.4 process in Task Manager.
-2. Run the v0.5 EXE.
-3. Confirm an Edge/Chrome app-mode window opens.
-4. Leave receiving paused for 15 minutes.
-5. Confirm the UI remains clickable and Windows never appends “Not Responding” to the title.
+1. Close older LCT Remote processes.
+2. Run v0.8 and start receiving.
+3. Confirm address, PIN, device ID and QR appear.
+4. Scan the QR and verify the detected address/PIN match the host.
+5. Wait five minutes and confirm an expired QR is rejected.
+6. Approve a session and confirm the PIN/QR rotate.
 
-## Host controls
+## Mobile viewport
 
-- Start receiving and verify the PIN changes.
-- Copy address, PIN and device ID.
-- Navigate through all four top tabs.
-- Toggle each permission from both the Home and Permissions pages.
-- Stop receiving and confirm active sessions close.
+Test on gesture navigation and three-button navigation:
 
-## Remote browser
+- The pre-session page scrolls from header through the Request connection button.
+- Status and navigation bars do not cover fields or buttons.
+- Keyboard opening does not permanently hide the CTA.
+- Rotation preserves access to all fields.
 
-- Open the direct address from another device on the same LAN.
-- Test incorrect PIN rejection and correct PIN approval.
-- Decline one request and approve the next.
-- Test direct touch, trackpad, clicks, wheel and keyboard.
-- Send/get clipboard text.
-- Upload a small file and verify it appears in Downloads.
-- Revoke control while connected and confirm inputs stop.
+## Direct touch
 
-## Stability soak
+- Tap four desktop corners and the centre.
+- Tap small Windows controls such as close/minimise buttons.
+- Double-tap a desktop icon.
+- Long-press for right-click.
+- Drag a window without accidental clicks.
+- Use pinch zoom, two-finger scroll and Fit screen.
+- Confirm Pointer mode never moves the physical Windows cursor.
 
-- Keep a session connected for at least 60 minutes.
-- Move windows and play a video for 10 minutes.
-- Leave the desktop static for 10 minutes.
-- Confirm capture FPS falls naturally on a static screen and the UI stays responsive.
-- Monitor Task Manager for unbounded memory growth.
+## Stability
 
-## Expected limitations
-
-- Single primary monitor capture
-- JPEG rather than hardware H.264/AV1
-- Trusted LAN/VPN only
-- No UAC secure-desktop control
-- No Ctrl+Alt+Delete
-- No public relay or numeric-ID routing
+- One-hour connected soak.
+- Ten minutes of rapid touch/trackpad movement.
+- Ten minutes static desktop.
+- Repeated connect/disconnect and permission revocation.
+- Confirm bounded memory and no Windows “Not Responding” state.

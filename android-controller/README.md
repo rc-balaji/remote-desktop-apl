@@ -1,6 +1,6 @@
-# LCT Remote Mobile v0.6
+# LCT Remote Mobile v0.8
 
-Android controller companion for LCT Remote Assist Collaborative v0.6.
+Android controller companion for LCT Remote Assist Collaborative v0.8.
 
 ## Mobile UX
 
@@ -27,7 +27,14 @@ Actions → Build Android Controller APK → Run workflow
 Download:
 
 ```text
-LCTRemoteMobile-v0.6-debug-apk/app-debug.apk
+LCTRemoteMobile-v0.8-debug-apk/app-debug.apk
 ```
 
 This LAN/VPN build uses cleartext HTTP and must not be exposed directly to the public internet.
+
+
+## QR pairing
+Use **Scan pairing QR** on the opening screen. The QR shown by the Windows Receive page contains the LAN address, expiring one-time PIN, device ID, and expiry time. A visible Windows approval prompt is still required.
+
+## Direction of control
+This Android application is a **controller for a Windows host**. It does not expose the Android device as a remotely controlled host in v0.8.

@@ -1,25 +1,16 @@
-# Security notes
+# Security notes — v0.8
 
-- Every session requires receiving to be started manually.
-- Every connection requires the current one-time PIN.
-- Every connection requires a visible Windows approval prompt.
-- Pointer mode does not inject operating-system input.
-- Control, clipboard, files, and cursor overlays can be disabled independently by the host.
+- Receiving is off by default.
+- Every session requires an unexpired eight-digit PIN.
+- A successful connection rotates the PIN and QR.
+- Every connection requires a visible native Windows approval.
+- Mouse/keyboard, clipboard and file receiving default to disabled.
+- Pointer mode does not inject operating-system clicks or keys.
 - Host administration endpoints bind to loopback only.
-- Session tokens are random and expire when the session is removed.
-- Incorrect PIN attempts are rate limited per source address.
-- Incoming files are limited to 100 MB and saved to a dedicated Downloads directory.
+- Connection attempts and input events are rate limited.
+- Incoming files are bounded and saved atomically to a dedicated folder.
+- No service, startup task, hidden mode or unattended password is installed.
 
-## Not included
+The QR is equivalent to temporarily sharing the address and PIN. Display it only to the intended person. It does not bypass the Windows approval prompt.
 
-- TLS certificate management
-- Public relay or rendezvous service
-- NAT traversal
-- Account authentication
-- Unattended access
-- Windows service or secure desktop
-- UAC elevation handling
-- Code signing
-- Automatic security updates
-
-Use v0.6 only on a trusted LAN or VPN during testing.
+This release is for a trusted LAN or trusted VPN. It does not provide TLS, public relay, NAT traversal, account authentication or secure-desktop/UAC control.
