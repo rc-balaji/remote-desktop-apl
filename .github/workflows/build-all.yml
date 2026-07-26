@@ -1,4 +1,4 @@
-name: Build Dexk Windows Android Relay
+name: Build Dexk Windows and Android
 
 on:
   workflow_call:
@@ -8,9 +8,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  DEXK_RELAY_PUBLIC_URL: ${{ vars.DEXK_RELAY_PUBLIC_URL }}
 
 jobs:
   windows:
@@ -24,9 +21,12 @@ jobs:
         with:
           go-version: '1.23.x'
           cache: true
-      - name: Test engine and relay
-        run: go test ./...
-      - name: Build Windows executable with icon and version resources
+      - name: Test and vet Windows engine
+        shell: pwsh
+        run: |
+          go test ./...
+          go vet ./...
+      - name: Build transparent Windows executable
         shell: pwsh
         run: ./build-windows.ps1
       - name: Authenticode sign when Texiol certificate is configured
@@ -36,46 +36,23 @@ jobs:
           [IO.File]::WriteAllBytes("certificate.pfx", [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
           $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Sort-Object FullName -Descending | Select-Object -First 1).FullName
           if (-not $signtool) { throw "signtool.exe was not found" }
-          & $signtool sign /fd SHA256 /f certificate.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 dist/Texiol-Dexk-v1.2.0.exe
+          & $signtool sign /fd SHA256 /f certificate.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 /d "Texiol's Dexk" dist/Texiol-Dexk-v1.3.0.exe
           if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed" }
-          & $signtool verify /pa /v dist/Texiol-Dexk-v1.2.0.exe
+          & $signtool verify /pa /v dist/Texiol-Dexk-v1.3.0.exe
           if ($LASTEXITCODE -ne 0) { throw "Signature verification failed" }
-      - name: Create checksum
+          Remove-Item certificate.pfx -Force
+      - name: Create release metadata and Defender submission bundle
         shell: pwsh
         run: |
-          (Get-FileHash dist/Texiol-Dexk-v1.2.0.exe -Algorithm SHA256).Hash.ToLower() |
-            Out-File dist/Texiol-Dexk-v1.2.0.exe.sha256 -Encoding ascii
+          ./scripts/create-defender-submission.ps1 -ExePath dist/Texiol-Dexk-v1.3.0.exe -OutputDirectory dist/defender-submission
       - uses: actions/upload-artifact@v4
         with:
-          name: Texiol-Dexk-v1.2.0-Windows
+          name: Texiol-Dexk-v1.3.0-Windows
           path: |
-            dist/Texiol-Dexk-v1.2.0.exe
-            dist/Texiol-Dexk-v1.2.0.exe.sha256
-          if-no-files-found: error
-
-  relay:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.23.x'
-          cache: true
-      - name: Test relay
-        run: go test -race ./...
-      - name: Build relay binaries
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist/relay
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -o dist/relay/Dexk-Relay-linux-amd64 ./cmd/dexk-relay
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -o dist/relay/Dexk-Relay-linux-arm64 ./cmd/dexk-relay
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -o dist/relay/Dexk-Relay-windows-amd64.exe ./cmd/dexk-relay
-          sha256sum dist/relay/* > dist/relay/SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Texiol-Dexk-v1.2.0-Relay
-          path: dist/relay/*
+            dist/Texiol-Dexk-v1.3.0.exe
+            dist/Texiol-Dexk-v1.3.0.exe.sha256
+            dist/BUILD_METADATA.txt
+            dist/defender-submission/*
           if-no-files-found: error
 
   android:
@@ -123,7 +100,7 @@ jobs:
             echo "ANDROID_KEY_PASSWORD=$KEY_PASS"
             echo "ANDROID_SIGNING_MODE=$SIGNING_MODE"
           } >> "$GITHUB_ENV"
-      - name: Build controller APK and AAB
+      - name: Build mobile controller APK and AAB
         shell: bash
         run: |
           set -euo pipefail
@@ -133,19 +110,19 @@ jobs:
             [[ "$attempt" == "3" ]] && exit 1
             sleep $((attempt * 20))
           done
-      - name: Prepare Android files
+      - name: Prepare Android release files
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p ../dist/android
-          cp app/build/outputs/apk/release/app-release.apk ../dist/android/Texiol-Dexk-Mobile-v1.2.0.apk
-          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/Texiol-Dexk-Mobile-v1.2.0.aab
-          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.2.0.apk > ../dist/android/Texiol-Dexk-Mobile-v1.2.0.apk.sha256
-          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.2.0.aab > ../dist/android/Texiol-Dexk-Mobile-v1.2.0.aab.sha256
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/Texiol-Dexk-Mobile-v1.2.0.apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist/android/Texiol-Dexk-Mobile-v1.3.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/Texiol-Dexk-Mobile-v1.3.0.aab
+          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.3.0.apk > ../dist/android/Texiol-Dexk-Mobile-v1.3.0.apk.sha256
+          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.3.0.aab > ../dist/android/Texiol-Dexk-Mobile-v1.3.0.aab.sha256
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/Texiol-Dexk-Mobile-v1.3.0.apk
           printf 'Signing mode: %s\n' "$ANDROID_SIGNING_MODE" > ../dist/android/SIGNING_MODE.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Texiol-Dexk-Mobile-v1.2.0
+          name: Texiol-Dexk-Mobile-v1.3.0
           path: dist/android/*
           if-no-files-found: error

@@ -6,15 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag, for example v1.2.0'
+        description: 'Release tag, for example v1.3.0'
         required: true
-        default: 'v1.2.0'
+        default: 'v1.3.0'
 
 permissions:
   contents: write
-
-env:
-  DEXK_RELAY_PUBLIC_URL: ${{ vars.DEXK_RELAY_PUBLIC_URL }}
 
 jobs:
   build:
@@ -33,26 +30,27 @@ jobs:
           pattern: Texiol-Dexk-*
           path: release
           merge-multiple: true
-      - name: Publish raw EXE APK AAB and relay binaries
+      - name: Publish raw EXE APK AAB and checksums
         shell: bash
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then TAG="${{ inputs.tag_name }}"; fi
           cat > release-notes.md <<'NOTES'
-          ## Texiol's Dexk v1.2.0
+          ## Texiol's Dexk v1.3.0 — Local Device ID
 
-          - Stable numeric Device ID backed by a persistent Ed25519 device identity.
-          - Optional Dexk Relay for Device-ID connections and online/offline presence.
-          - Saved computers with quick reconnect.
-          - Cursor overlay excluded from screen capture to stop recursive blinking.
-          - Correct desktop/mobile icon assets and adaptive Android launcher icons.
-          - Direct LAN, Windows-to-Windows, and Android-to-Windows controller flows retained.
+          - Local-only 12-digit Device ID that reversibly maps to the selected private IPv4 address.
+          - No cloud relay and no internet Device-ID routing.
+          - Accepts raw digits, spaces, hyphens, and `DEXK-` formatted IDs.
+          - One-time PIN and visible host approval remain mandatory.
+          - Saved local computers show reachable/unreachable status.
+          - Transparent, unpacked Windows build with signing and Microsoft Defender submission workflow.
           NOTES
-          find release -type f -maxdepth 2 -print
+          find release -type f -maxdepth 3 -print
+          mapfile -t assets < <(find release -type f \( -name '*.exe' -o -name '*.apk' -o -name '*.aab' -o -name '*.sha256' -o -name 'BUILD_METADATA.txt' \))
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release/* --clobber
+            gh release upload "$TAG" "${assets[@]}" --clobber
             gh release edit "$TAG" --notes-file release-notes.md
           else
-            gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "Texiol's Dexk $TAG" --notes-file release-notes.md
+            gh release create "$TAG" "${assets[@]}" --target "$GITHUB_SHA" --title "Texiol's Dexk $TAG" --notes-file release-notes.md
           fi

@@ -1,29 +1,15 @@
-# Build Status — Texiol's Dexk v1.2.0
+# Build Status — Texiol's Dexk v1.3.0
 
-## Verified in this environment
+## Completed
 
-- `gofmt`: passed
-- `go test ./...`: passed
-- `go test -race ./...`: passed
-- `go vet ./...`: passed
-- Device-ID, signed relay registration, relay session, cursor-mode and routed-IP tests: passed
-- Java source syntax parse: passed (Android SDK classes are unavailable locally)
-- Android XML parsing: passed
-- JavaScript syntax checks: passed
-- GitHub workflow YAML parsing: passed
-- Embedded CSS/JavaScript/logo/icon HTTP smoke tests: passed
-- Windows x64 cross-compilation: passed
-- Relay Linux AMD64/ARM64 and Windows x64 cross-compilation: passed
-- Relay `/healthz` executable smoke test: passed
+- Local reversible Device-ID codec implemented for Windows and Android.
+- One-to-one IPv4 round-trip and formatting-variant tests.
+- Local reachability/presence checks.
+- Relay source, binaries, settings, and workflows removed.
+- Windows and Android version numbers updated.
+- Windows signing and Defender-submission workflow added.
+- Windows source tests and cross-compilation passed in the build environment.
 
-## Requires GitHub/physical-device validation
+## Release limitation
 
-- Android release APK/AAB compilation, R8 processing and signature verification
-- Windows icon/version resource embedding through `go-winres`
-- Authenticode signing with Texiol's certificate
-- Two-Windows-device and Android-to-Windows soak tests
-- Production relay deployment behind HTTPS
-
-## Local binary note
-
-The included local EXE is a real unsigned Windows GUI executable. This Linux build environment could not download `go-winres`, so the GitHub Windows build is the authoritative artifact for embedded Explorer icon/version resources.
+The included local EXE is an unsigned evaluation build. A verified Texiol Authenticode certificate is required for trusted public distribution. No code-only change can guarantee that Microsoft Defender or SmartScreen will trust a new unsigned remote-support executable.

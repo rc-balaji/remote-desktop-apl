@@ -23,12 +23,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/texiol/dexk/internal/deviceid"
+	"github.com/texiol/dexk/internal/lanid"
 )
 
 const (
 	appName       = "Texiol's Dexk"
-	appVersion    = "1.2.0"
+	appVersion    = "1.3.0"
 	hostUIPort    = 45910
 	remotePort    = 45911
 	maxUploadSize = 100 << 20
@@ -37,11 +37,10 @@ const (
 )
 
 var (
-	buildCommit     = "development"
-	buildTime       = "unknown"
-	buildChannel    = "unsigned-evaluation"
-	buildSigned     = "false"
-	defaultRelayURL = "https://relay.dexk.example"
+	buildCommit  = "development"
+	buildTime    = "unknown"
+	buildChannel = "unsigned-evaluation"
+	buildSigned  = "false"
 )
 
 //go:embed web/*
@@ -55,26 +54,25 @@ type PermissionSet struct {
 }
 
 type Session struct {
-	Token          string    `json:"-"`
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	RemoteAddr     string    `json:"remoteAddress"`
-	ConnectedAt    time.Time `json:"connectedAt"`
-	LastActivity   time.Time `json:"lastActivity"`
-	Quality        string    `json:"quality"`
-	ClientType     string    `json:"clientType"`
-	Mode           string    `json:"mode"`
-	CursorX        float64   `json:"cursorX"`
-	CursorY        float64   `json:"cursorY"`
-	CursorColor    string    `json:"cursorColor"`
-	CursorVisible  bool      `json:"cursorVisible"`
-	CursorPulse    int64     `json:"cursorPulse"`
-	LastCursorAt   time.Time `json:"lastCursorAt"`
-	ExpiresAt      time.Time `json:"expiresAt"`
-	InputWindow    time.Time `json:"-"`
-	InputCount     int       `json:"-"`
-	ControlOwner   bool      `json:"controlOwner"`
-	RelaySessionID string    `json:"relaySessionId,omitempty"`
+	Token         string    `json:"-"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	RemoteAddr    string    `json:"remoteAddress"`
+	ConnectedAt   time.Time `json:"connectedAt"`
+	LastActivity  time.Time `json:"lastActivity"`
+	Quality       string    `json:"quality"`
+	ClientType    string    `json:"clientType"`
+	Mode          string    `json:"mode"`
+	CursorX       float64   `json:"cursorX"`
+	CursorY       float64   `json:"cursorY"`
+	CursorColor   string    `json:"cursorColor"`
+	CursorVisible bool      `json:"cursorVisible"`
+	CursorPulse   int64     `json:"cursorPulse"`
+	LastCursorAt  time.Time `json:"lastCursorAt"`
+	ExpiresAt     time.Time `json:"expiresAt"`
+	InputWindow   time.Time `json:"-"`
+	InputCount    int       `json:"-"`
+	ControlOwner  bool      `json:"controlOwner"`
 }
 
 type CursorVisual struct {
@@ -152,7 +150,6 @@ type App struct {
 	pin               string
 	pinExpires        time.Time
 	adminToken        string
-	deviceID          string
 	permissions       PermissionSet
 	preferences       HostPreferences
 	sessions          map[string]*Session
@@ -167,25 +164,13 @@ type App struct {
 	startedAt         time.Time
 	shutdown          chan struct{}
 	shutdownOnce      sync.Once
-	identity          *deviceid.Identity
-	relayHTTP         *http.Client
-	relayStatus       RelayStatus
 }
 
 func NewApp() *App {
-	identity, identityErr := deviceid.LoadOrCreate(filepath.Join(appDataDirectory(), "device_identity.json"))
-	if identityErr != nil {
-		log.Printf("device identity: %v", identityErr)
-	}
-	id := "000000000000"
-	if identity != nil {
-		id = identity.DeviceID
-	}
 	a := &App{
 		pin:         newPIN(),
 		pinExpires:  time.Now().Add(pinLifetime),
 		adminToken:  newToken(32),
-		deviceID:    id,
 		permissions: PermissionSet{Control: false, Clipboard: false, Files: false, PointerOverlay: true},
 		preferences: loadHostPreferences(),
 		sessions:    map[string]*Session{},
@@ -193,13 +178,8 @@ func NewApp() *App {
 		frameHub:    NewFrameHub(),
 		startedAt:   time.Now(),
 		shutdown:    make(chan struct{}),
-		identity:    identity,
-		relayHTTP:   &http.Client{Timeout: 35 * time.Second},
 	}
-	a.addLog("info", "Secure engine started. Receiving is paused; control, clipboard, and files default to OFF.")
-	if identityErr != nil {
-		a.addLog("error", "Persistent device identity could not be loaded: "+identityErr.Error())
-	}
+	a.addLog("info", "Local-only engine started. Receiving is paused; control, clipboard, and files default to OFF.")
 	return a
 }
 
@@ -314,22 +294,6 @@ func minInt(a, b int) int {
 		return a
 	}
 	return b
-}
-
-func isAllowedRelayURL(raw string) bool {
-	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
-	if raw == "" {
-		return false
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return false
-	}
-	if u.Scheme == "https" {
-		return true
-	}
-	host := u.Hostname()
-	return u.Scheme == "http" && (host == "127.0.0.1" || host == "localhost" || host == "::1")
 }
 
 func normalizeRemoteAddress(raw string) (string, error) {
@@ -517,33 +481,45 @@ func (a *App) statusPayload() map[string]any {
 			controlOwner = map[string]any{"active": true, "sessionId": owner.ID, "name": owner.Name}
 		}
 	}
-	a.mu.RUnlock()
-	a.mu.RLock()
 	prefs := normalizeHostPreferences(a.preferences)
 	a.mu.RUnlock()
+
 	addresses := networkAddresses()
 	ip := selectLocalIPv4(prefs.PreferredIP, addresses)
 	directAddress := fmt.Sprintf("http://%s:%d", ip, remotePort)
-	relay := a.relayStatusSnapshot()
-	relayPairURL := ""
-	pairMode := "direct"
-	if relay.Connected {
-		relayPairURL = relay.URL
-		pairMode = "relay"
+	lanID, lanErr := lanid.EncodeIPv4(ip)
+	formattedLANID := "Unavailable"
+	if lanErr == nil {
+		formattedLANID = lanid.Format(lanID)
 	}
-	pairURI := fmt.Sprintf("dexk://pair?v=2&mode=%s&id=%s&r=%s&a=%s&p=%s&e=%d&target=windows", url.QueryEscape(pairMode), url.QueryEscape(a.deviceID), url.QueryEscape(relayPairURL), url.QueryEscape(directAddress), url.QueryEscape(pin), pinExpires.Unix())
+	for i := range addresses {
+		if id, err := lanid.EncodeIPv4(addresses[i].IP); err == nil {
+			addresses[i].LANID = id
+			addresses[i].FormattedLANID = lanid.Format(id)
+		}
+	}
+	pairURI := fmt.Sprintf("dexk://pair?v=3&mode=lan&id=%s&a=%s&p=%s&e=%d&target=windows", url.QueryEscape(lanID), url.QueryEscape(directAddress), url.QueryEscape(pin), pinExpires.Unix())
 	return map[string]any{
 		"appName": appName, "version": appVersion, "active": active,
-		"deviceId": a.deviceID, "formattedDeviceId": deviceid.Format(a.deviceID), "pin": pin, "pinExpiresAt": pinExpires,
+		"lanId": lanID, "formattedLanId": formattedLANID,
+		// Compatibility aliases for older mobile/controller clients.
+		"deviceId": lanID, "formattedDeviceId": formattedLANID,
+		"pin": pin, "pinExpiresAt": pinExpires,
 		"directAddress": directAddress, "pairURI": pairURI,
-		"selectedIp": ip, "networkAddresses": addresses, "preferences": prefs, "relay": relay,
+		"selectedIp": ip, "networkAddresses": addresses, "preferences": prefs,
 		"permissions": perms, "sessions": sessions, "logs": logs, "controlOwner": controlOwner,
 		"captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load(),
 		"frameSequence": a.frameSeq.Load(), "droppedFrames": a.dropped.Load(),
 		"uptimeSeconds":     int64(time.Since(a.startedAt).Seconds()),
 		"receivedDirectory": incomingDirectory(),
 		"build":             map[string]any{"commit": buildCommit, "time": buildTime, "channel": buildChannel, "codeSigned": buildSigned == "true"},
-		"security":          map[string]any{"consentRequired": true, "unattendedAccess": false, "autoStart": false, "controlDefault": false, "fileDefault": false, "pinLifetimeSeconds": int(pinLifetime.Seconds())},
+		"security":          map[string]any{"consentRequired": true, "unattendedAccess": false, "autoStart": false, "controlDefault": false, "fileDefault": false, "pinLifetimeSeconds": int(pinLifetime.Seconds()), "localOnly": true},
+		"localId": map[string]any{"version": 3, "reversible": true, "fixedPort": remotePort, "changesWithIp": true, "error": func() string {
+			if lanErr != nil {
+				return lanErr.Error()
+			}
+			return ""
+		}()},
 	}
 }
 
@@ -843,31 +819,35 @@ func (a *App) hostMux() http.Handler {
 		a.mu.Unlock()
 		jsonResponse(w, 200, map[string]any{"ok": true})
 	}))
-	mux.HandleFunc("/api/host/presence", a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
-		id := deviceid.Normalize(r.URL.Query().Get("id"))
-		if !deviceid.Validate(id) {
-			http.Error(w, "invalid device ID", 400)
-			return
-		}
-		a.mu.RLock()
-		relayURL := strings.TrimRight(a.preferences.RelayURL, "/")
-		a.mu.RUnlock()
-		if relayURL == "" {
-			http.Error(w, "relay is not configured", 409)
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
-		defer cancel()
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, relayURL+"/v1/presence/"+id, nil)
-		resp, err := a.relayHTTP.Do(req)
+	mux.HandleFunc("/api/host/decode-id", a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
+		raw := strings.TrimSpace(r.URL.Query().Get("id"))
+		ip, err := lanid.DecodeIPv4(raw)
 		if err != nil {
-			http.Error(w, err.Error(), 502)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		defer resp.Body.Close()
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(resp.StatusCode)
-		_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<20))
+		jsonResponse(w, 200, map[string]any{
+			"lanId":     lanid.Format(raw),
+			"ip":        ip,
+			"port":      remotePort,
+			"address":   fmt.Sprintf("http://%s:%d", ip, remotePort),
+			"localOnly": true,
+		})
+	}))
+	mux.HandleFunc("/api/host/presence", a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
+		raw := strings.TrimSpace(r.URL.Query().Get("id"))
+		ip, err := lanid.DecodeIPv4(raw)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		address := net.JoinHostPort(ip, strconv.Itoa(remotePort))
+		conn, dialErr := net.DialTimeout("tcp", address, 1200*time.Millisecond)
+		online := dialErr == nil
+		if conn != nil {
+			_ = conn.Close()
+		}
+		jsonResponse(w, 200, map[string]any{"online": online, "ip": ip, "address": "http://" + address, "lanId": lanid.Format(raw), "localOnly": true})
 	}))
 	mux.HandleFunc("/api/host/open-controller", a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -875,11 +855,10 @@ func (a *App) hostMux() http.Handler {
 			return
 		}
 		var req struct {
-			Address  string `json:"address"`
-			Name     string `json:"name"`
-			Quality  string `json:"quality"`
-			PIN      string `json:"pin"`
-			RelayURL string `json:"relayUrl,omitempty"`
+			Address string `json:"address"`
+			Name    string `json:"name"`
+			Quality string `json:"quality"`
+			PIN     string `json:"pin"`
 		}
 		if err := decodeJSON(r, &req); err != nil {
 			http.Error(w, err.Error(), 400)
@@ -887,23 +866,13 @@ func (a *App) hostMux() http.Handler {
 		}
 		rawTarget := strings.TrimSpace(req.Address)
 		var address string
-		if id := deviceid.Normalize(rawTarget); deviceid.Validate(id) && len(id) == 12 {
-			a.mu.RLock()
-			relayURL := strings.TrimRight(a.preferences.RelayURL, "/")
-			a.mu.RUnlock()
-			if strings.TrimSpace(req.RelayURL) != "" {
-				relayURL = strings.TrimRight(strings.TrimSpace(req.RelayURL), "/")
-			}
-			if !isAllowedRelayURL(relayURL) {
-				http.Error(w, "configure a valid HTTPS Dexk Relay URL to connect by Device ID", 409)
-				return
-			}
-			address = relayURL + "/connect/" + id
+		if ip, decodeErr := lanid.DecodeIPv4(rawTarget); decodeErr == nil {
+			address = fmt.Sprintf("http://%s:%d", ip, remotePort)
 		} else {
 			var err error
 			address, err = normalizeRemoteAddress(rawTarget)
 			if err != nil {
-				http.Error(w, err.Error(), 400)
+				http.Error(w, "enter a valid 12-digit Local Device ID or direct IPv4 address: "+err.Error(), 400)
 				return
 			}
 		}
@@ -991,7 +960,7 @@ func (a *App) remoteMux() http.Handler {
 		active := a.active
 		perms := a.permissions
 		a.mu.RUnlock()
-		jsonResponse(w, 200, map[string]any{"active": active, "permissions": perms, "deviceId": a.deviceID, "version": appVersion})
+		jsonResponse(w, 200, map[string]any{"active": active, "permissions": perms, "version": appVersion, "localOnly": true})
 	})
 	mux.HandleFunc("/api/remote/connect", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -1413,7 +1382,6 @@ func main() {
 	}
 	app.startCaptureLoop()
 	app.startSessionCleaner()
-	app.startRelayLoop()
 	localServer := &http.Server{Handler: app.hostMux(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 64 << 10}
 	remoteServer := &http.Server{Handler: app.remoteMux(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 64 << 10}
 	go func() {

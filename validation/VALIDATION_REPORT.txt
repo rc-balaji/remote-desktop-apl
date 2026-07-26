@@ -1,49 +1,28 @@
-Texiol's Dexk v1.2.0 — Final Validation Report
-Date: 2026-07-26
+Texiol's Dexk v1.3.0 — Local Device ID Validation
 
-SOURCE AND ENGINE
-PASS  gofmt applied to all Go source
-PASS  go test ./...
-PASS  go test -race ./...
-PASS  go vet ./...
-PASS  Device ID generation/format/check-digit tests
-PASS  Signed relay registration and online-presence test
-PASS  Relay latest-frame-only queue test
-PASS  Relay session send/receive and wrong-token tests
-PASS  Guide Pointer independence and exclusive Control lease tests
-PASS  Routed-adapter IP selection test
-PASS  Embedded desktop/mobile web asset routing tests
-
-WEB AND CONFIGURATION
-PASS  host.js syntax check
-PASS  remote.js syntax check
-PASS  relay.js syntax check
-PASS  Android resource XML parsing
+PASS  Go formatting
+PASS  Go unit tests
+PASS  Go race tests
+PASS  Go vet
+PASS  12-digit LAN ID round-trip for RFC1918, RFC6598, and link-local IPv4
+PASS  Formatting variants: raw, spaces, hyphens, DEXK prefix
+PASS  Checksum typo rejection
+PASS  Public/loopback address rejection
+PASS  Local ID to controller address conversion
+PASS  Relay source and relay jobs removed
+PASS  Host JavaScript syntax validation
+PASS  Android manifest/XML structural validation
 PASS  GitHub workflow YAML parsing
-PASS  Host CSS, JavaScript, logo, icon and remote manifest HTTP smoke test
+PASS  Windows amd64 cross-compilation
+PASS  ZIP integrity and SHA-256 generation
 
-BUILD OUTPUTS
-PASS  Windows x64 GUI cross-compilation
-PASS  Relay Linux AMD64 cross-compilation
-PASS  Relay Linux ARM64 cross-compilation
-PASS  Relay Windows x64 cross-compilation
-PASS  Relay /healthz executable smoke test
-PASS  SHA-256 generation for all local binaries
+Not physically completed in this environment:
+- Multi-PC Windows soak test
+- Android APK launch on physical devices
+- Authenticode signature/reputation test, because no Texiol private signing certificate was supplied
+- Microsoft Defender false-positive submission outcome
 
-ANDROID
-PASS  MainActivity.java source parses without Java syntax errors when checked without the Android SDK
-PASS  Android manifest and launcher icon resources parse
-PENDING  Full APK/AAB compilation, R8 shrink and apksigner verification through the included GitHub Actions Android runner
-
-PHYSICAL TESTING STILL REQUIRED
-- Windows overlay exclusion and cursor-blink regression on Windows 10/11
-- Two-Windows-device PC-to-PC direct and relay sessions
-- Android-to-Windows touchpad/touchscreen behavior on several screen densities
-- Long-running relay and client soak/load testing
-- Production Authenticode and Android release signing
-
-IMPORTANT PRODUCT BOUNDARIES
-- Device ID is a non-reversible public-key-derived identifier; it does not encode or decrypt to an IP address.
-- Internet Device-ID connections require deployment of the included Dexk Relay behind HTTPS and client builds configured with that relay URL.
-- Guide Pointers are independent overlays. Windows exposes one normal native system cursor/input stream, so only one approved participant can own actual Control mode at a time.
-- The locally supplied EXE is an unsigned evaluation build. The GitHub workflow embeds the Windows icon/version resources and signs only when Texiol's certificate secrets are configured.
+Release boundary:
+- Local LAN/VPN only
+- No cloud relay or public-internet Device-ID routing
+- Included local EXE is an unsigned evaluation build

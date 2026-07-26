@@ -1,43 +1,33 @@
 {
   "product": "Texiol's Dexk",
-  "version": "1.2.0",
-  "channel": "unsigned-evaluation",
+  "version": "1.3.0",
+  "networkMode": "local-lan-vpn-only",
   "features": [
-    "persistent-public-key-device-id",
-    "self-hosted-https-relay",
-    "online-offline-presence",
-    "saved-computers",
-    "cursor-capture-exclusion",
-    "independent-guide-pointers",
-    "exclusive-control-lease",
     "windows-to-windows",
-    "android-to-windows"
+    "android-to-windows",
+    "reversible-local-device-id",
+    "qr-pairing",
+    "one-time-pin",
+    "visible-host-approval",
+    "independent-guide-pointers",
+    "single-native-control-owner"
   ],
-  "builtFiles": [
-    {
-      "file": "Texiol-Dexk-v1.2.0.exe",
-      "sha256": "c12dff07586cc8b84a2cce14507a66016f4b9ff2cc06c8ee2b8d14c5d858eec4",
-      "bytes": 9784832
-    },
-    {
-      "file": "relay/Dexk-Relay-linux-amd64",
-      "sha256": "15bb36b64f34265965d0b49702b21b44514e165afeca975082cdac76354f3f2d",
-      "bytes": 8244381
-    },
-    {
-      "file": "relay/Dexk-Relay-linux-arm64",
-      "sha256": "6fb8665abc26115466a42b4332d1d75ea68025195f264452d02f8abd19d15bdf",
-      "bytes": 7995550
-    },
-    {
-      "file": "relay/Dexk-Relay-windows-amd64.exe",
-      "sha256": "fdf37dd5ddc4f20ffb0ce32c58cba51cf3b31f487665e13ffaca3014fd07f820",
-      "bytes": 8354304
-    }
+  "excluded": [
+    "cloud-relay",
+    "public-internet-id-routing",
+    "unattended-access",
+    "service-installation",
+    "auto-start",
+    "phone-hosting"
   ],
-  "workflowOutputs": [
-    "Texiol-Dexk-Mobile-v1.2.0.apk",
-    "Texiol-Dexk-Mobile-v1.2.0.aab"
-  ],
-  "notes": "Internet Device-ID connections require deployment of the included relay behind HTTPS and client builds configured with its public URL. Local EXE is unsigned; GitHub is authoritative for embedded Windows icon/version resources."
+  "windows": {
+    "file": "Texiol-Dexk-v1.3.0.exe",
+    "signedWhenCertificateConfigured": true,
+    "packed": false,
+    "obfuscated": false
+  },
+  "androidOutputs": [
+    "Texiol-Dexk-Mobile-v1.3.0.apk",
+    "Texiol-Dexk-Mobile-v1.3.0.aab"
+  ]
 }

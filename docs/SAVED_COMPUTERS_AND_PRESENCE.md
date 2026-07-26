@@ -1,11 +1,13 @@
-# Saved Computers and Presence
+# Saved local computers and reachability
 
-Windows and Android store recently used Device IDs/direct addresses locally on that device.
+Dexk saves the most recent 12 local targets in the desktop browser profile and Android preferences.
 
-For Device IDs:
+For a 12-digit Local Device ID, the client decodes the ID to its private IPv4 address and checks whether TCP port `45911` is reachable.
 
-- `online` means the receiver sent a valid signed heartbeat to the configured relay within the presence window.
-- `offline` means no current heartbeat was found.
-- Selecting a saved computer pre-fills the connection target for quick reconnect.
+Status meanings:
 
-No address book or recent-connection list is uploaded by the client. Presence queries contain only the numeric Device ID.
+- **Online / reachable:** the host port is reachable; receiving may still require a fresh PIN and approval.
+- **Offline / unreachable:** no route, firewall block, host stopped, IP changed, or device is on another network.
+- **Direct LAN:** a manually entered address that is saved without a reversible Local Device ID.
+
+Presence is a convenience indicator, not authentication. Every session still requires the one-time PIN and Windows Allow prompt.

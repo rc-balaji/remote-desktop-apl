@@ -151,18 +151,13 @@ func TestSelectLocalIPv4PrefersRoutedAdapter(t *testing.T) {
 	}
 }
 
-func TestAllowedRelayURL(t *testing.T) {
-	valid := []string{"https://relay.example.com", "http://127.0.0.1:8787", "http://localhost:8787"}
-	for _, value := range valid {
-		if !isAllowedRelayURL(value) {
-			t.Fatalf("expected relay URL to be accepted: %s", value)
-		}
-	}
-	invalid := []string{"", "http://relay.example.com", "file:///tmp/relay", "javascript:alert(1)"}
-	for _, value := range invalid {
-		if isAllowedRelayURL(value) {
-			t.Fatalf("expected relay URL to be rejected: %s", value)
-		}
+func TestStatusExposesLocalIDForSelectedAdapter(t *testing.T) {
+	a := NewApp()
+	status := a.statusPayload()
+	ip, _ := status["selectedIp"].(string)
+	id, _ := status["lanId"].(string)
+	if ip == "" || len(id) != 12 {
+		t.Fatalf("selected IP / LAN ID missing: ip=%q id=%q", ip, id)
 	}
 }
 

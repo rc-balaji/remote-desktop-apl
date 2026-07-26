@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -150,6 +151,7 @@ var (
 	user32   = syscall.NewLazyDLL("user32.dll")
 	gdi32    = syscall.NewLazyDLL("gdi32.dll")
 	kernel32 = syscall.NewLazyDLL("kernel32.dll")
+	iphlpapi = syscall.NewLazyDLL("iphlpapi.dll")
 
 	pGetSystemMetrics           = user32.NewProc("GetSystemMetrics")
 	pGetDC                      = user32.NewProc("GetDC")
@@ -205,6 +207,8 @@ var (
 	pGlobalUnlock     = kernel32.NewProc("GlobalUnlock")
 	pGlobalFree       = kernel32.NewProc("GlobalFree")
 	pGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
+
+	pGetBestInterface = iphlpapi.NewProc("GetBestInterface")
 )
 
 type ScreenCapturer struct {
@@ -366,13 +370,34 @@ func screenWidth() int  { r, _, _ := pGetSystemMetrics.Call(SM_CXSCREEN); return
 func screenHeight() int { r, _, _ := pGetSystemMetrics.Call(SM_CYSCREEN); return int(r) }
 
 func routedIPv4() string {
-	conn, err := net.DialTimeout("udp4", "1.1.1.1:53", 900*time.Millisecond)
+	// Ask the Windows routing table which interface would handle a generic
+	// off-link destination. GetBestInterface performs no network request; it
+	// only consults local route configuration.
+	destination := binary.LittleEndian.Uint32(net.IPv4(203, 0, 113, 1).To4())
+	var index uint32
+	result, _, _ := pGetBestInterface.Call(uintptr(destination), uintptr(unsafe.Pointer(&index)))
+	if result != 0 || index == 0 {
+		return ""
+	}
+	iface, err := net.InterfaceByIndex(int(index))
 	if err != nil {
 		return ""
 	}
-	defer conn.Close()
-	if addr, ok := conn.LocalAddr().(*net.UDPAddr); ok && addr.IP.To4() != nil {
-		return addr.IP.String()
+	addrs, err := iface.Addrs()
+	if err != nil {
+		return ""
+	}
+	for _, addr := range addrs {
+		var ip net.IP
+		switch v := addr.(type) {
+		case *net.IPNet:
+			ip = v.IP
+		case *net.IPAddr:
+			ip = v.IP
+		}
+		if ip != nil && ip.To4() != nil && !ip.IsLoopback() {
+			return ip.String()
+		}
 	}
 	return ""
 }

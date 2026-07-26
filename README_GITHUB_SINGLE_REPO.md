@@ -1,12 +1,10 @@
-# GitHub single-repository instructions
+# Single Git repository upload
 
-Upload the contents of this directory to the repository root.
+1. Extract the complete ZIP.
+2. Upload the **contents** of the extracted directory to the repository root.
+3. Run `Actions -> Build Dexk Windows and Android`.
+4. For permanent Android updates, configure the Android keystore secrets.
+5. For trusted Windows distribution, configure the Texiol Authenticode certificate secrets.
+6. Push tag `v1.3.0` to publish raw EXE/APK/AAB files as GitHub Release assets.
 
-1. Deploy the relay using `deploy/`.
-2. Create repository variable `DEXK_RELAY_PUBLIC_URL` with the HTTPS relay origin.
-3. Configure Android signing secrets for repeatable updates.
-4. Configure Windows Authenticode secrets for trusted releases.
-5. Run **Build Dexk Windows Android Relay**.
-6. Push tag `v1.2.0` to publish raw EXE/APK/AAB/relay files as GitHub Release assets.
-
-GitHub Actions workflow artifacts are archives. GitHub Release assets are the direct individual downloads.
+There is no relay job or relay server in v1.3.0.

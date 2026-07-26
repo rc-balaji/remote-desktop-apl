@@ -1,0 +1,9 @@
+Product: Texiol's Dexk
+Version: 1.3.0
+Build: local Linux cross-compile
+Channel: unsigned-evaluation
+Code signed: false
+Network mode: Local LAN/VPN only; no relay
+Packaging: Standard Go PE; not packed or obfuscated
+SHA-256: 4c38fcfbd4cfcb98c906c239b7565731eaf1bfe70c045fa3f1c6136cd06efe12
+Note: GitHub Windows build is authoritative for embedded Explorer icon and version resources.

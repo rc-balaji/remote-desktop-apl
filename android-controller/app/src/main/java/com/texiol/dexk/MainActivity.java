@@ -54,6 +54,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.StringWriter;
@@ -64,9 +66,7 @@ public final class MainActivity extends Activity {
     private static final String PREFS = "texiol_dexk_controller_v1";
     private static final String KEY_ADDRESS = "address";
     private static final String KEY_PIN = "pin";
-    private static final String KEY_RELAY = "relay";
-    private static final String KEY_SAVED = "saved_devices_v2";
-    private static final String DEFAULT_RELAY = BuildConfig.DEXK_RELAY_URL;
+    private static final String KEY_SAVED = "saved_lan_devices_v3";
 
     private final int background = Color.rgb(7, 16, 31);
     private final int surface = Color.rgb(15, 26, 46);
@@ -79,7 +79,6 @@ public final class MainActivity extends Activity {
     private SharedPreferences prefs;
     private EditText addressInput;
     private EditText pinInput;
-    private EditText relayInput;
     private LinearLayout savedContainer;
     private WebView webView;
     private ProgressBar progressBar;
@@ -201,13 +200,10 @@ public final class MainActivity extends Activity {
 
         LinearLayout card = card();
         card.addView(text("Connect manually", 21, Color.WHITE, Typeface.BOLD));
-        card.addView(text("Use a 12-digit Dexk Device ID through your relay, or a direct LAN address, plus the 8-digit PIN shown by the Windows PC.", 12, muted, Typeface.NORMAL), marginTop(dp(7), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(text("DEVICE ID OR DIRECT ADDRESS", 9, Color.rgb(145, 151, 255), Typeface.BOLD), marginTop(dp(20), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(text("Use the 12-digit Local Device ID or direct LAN address shown by the Windows PC, plus its 8-digit one-time PIN.", 12, muted, Typeface.NORMAL), marginTop(dp(7), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(text("LOCAL DEVICE ID OR DIRECT ADDRESS", 9, Color.rgb(145, 151, 255), Typeface.BOLD), marginTop(dp(20), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addressInput = editField(prefs.getString(KEY_ADDRESS, ""), "123 456 789 012 or 192.168.1.10:45911");
         card.addView(addressInput, marginTop(dp(8), ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
-        card.addView(text("RELAY URL", 9, Color.rgb(145, 151, 255), Typeface.BOLD), marginTop(dp(16), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        relayInput = editField(prefs.getString(KEY_RELAY, DEFAULT_RELAY), "https://relay.example.com");
-        card.addView(relayInput, marginTop(dp(8), ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
         card.addView(text("ONE-TIME PIN", 9, Color.rgb(145, 151, 255), Typeface.BOLD), marginTop(dp(16), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         pinInput = editField(prefs.getString(KEY_PIN, ""), "8-digit PIN from your PC");
         pinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -218,7 +214,7 @@ public final class MainActivity extends Activity {
         Button paste = button("Paste", false);
         paste.setOnClickListener(v -> pasteConnectionDetails());
         Button connect = button("Connect securely  →", true);
-        connect.setOnClickListener(v -> openController(addressInput.getText().toString(), pinInput.getText().toString(), relayInput.getText().toString()));
+        connect.setOnClickListener(v -> openController(addressInput.getText().toString(), pinInput.getText().toString()));
         actions.addView(paste, new LinearLayout.LayoutParams(0, dp(56), .28f));
         LinearLayout.LayoutParams connectParams = new LinearLayout.LayoutParams(0, dp(56), .72f);
         connectParams.leftMargin = dp(10);
@@ -279,24 +275,21 @@ public final class MainActivity extends Activity {
         try {
             Uri uri = Uri.parse(raw);
             if (!"dexk".equalsIgnoreCase(uri.getScheme()) || !"pair".equalsIgnoreCase(uri.getHost())) throw new IllegalArgumentException("This is not a Dexk pairing QR");
-            String deviceId = digits(uri.getQueryParameter("id"));
+            String localId = digits(uri.getQueryParameter("id"));
             String address = uri.getQueryParameter("a");
-            String relay = uri.getQueryParameter("r");
-            String mode = uri.getQueryParameter("mode");
             String pin = uri.getQueryParameter("p");
             String expiryRaw = uri.getQueryParameter("e");
             if (pin != null && !pin.isEmpty() && !pin.matches("\\d{8}")) throw new IllegalArgumentException("Pairing PIN is invalid");
             if (expiryRaw != null && !expiryRaw.isEmpty() && System.currentTimeMillis() / 1000L > Long.parseLong(expiryRaw)) throw new IllegalArgumentException("This pairing QR has expired");
-            boolean relayPair = "relay".equalsIgnoreCase(mode) && validDeviceId(deviceId) && relay != null && relay.trim().startsWith("https://");
-            final String target = relayPair ? deviceId : (address == null ? "" : address.trim());
+            final String target = validLanId(localId) ? localId : (address == null ? "" : address.trim());
             if (target.isEmpty()) throw new IllegalArgumentException("Pairing target is missing");
-            final String finalRelay = relayPair ? relay.trim() : prefs.getString(KEY_RELAY, DEFAULT_RELAY);
             final String finalPin = pin == null ? "" : pin;
+            String resolved = validLanId(localId) ? decodeLanId(localId) : target;
             new AlertDialog.Builder(this)
-                .setTitle("Connect to this receiver?")
-                .setMessage((validDeviceId(deviceId) ? formatDeviceId(deviceId) : target) + "\n" + finalRelay + (finalPin.isEmpty() ? "" : "\nPIN: " + finalPin))
+                .setTitle("Connect to this Windows PC?")
+                .setMessage((validLanId(localId) ? formatLanId(localId) + "\n" + resolved : target) + (finalPin.isEmpty() ? "" : "\nPIN: " + finalPin))
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Open controller", (dialog, which) -> openController(target, finalPin, finalRelay))
+                .setPositiveButton("Open controller", (dialog, which) -> openController(target, finalPin))
                 .show();
         } catch (Throwable error) { toast(error.getMessage() == null ? "Invalid pairing QR" : error.getMessage()); }
     }
@@ -314,30 +307,37 @@ public final class MainActivity extends Activity {
             confirmPairingUri(raw);
             return;
         }
-        String[] parts = raw.split("\\s+");
-        if (parts.length > 0) addressInput.setText(parts[0]);
-        for (String part : parts) if (part.matches("\\d{8}")) pinInput.setText(part);
+        Matcher idMatcher = Pattern.compile("(?i)(?:DEXK[-\\s]*)?(3(?:[-\\s]*\\d){11})").matcher(raw);
+        Matcher addressMatcher = Pattern.compile("(?i)(?:https?://)?(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d+)?").matcher(raw);
+        if (idMatcher.find()) {
+            addressInput.setText(digits(idMatcher.group(1)));
+        } else if (addressMatcher.find()) {
+            addressInput.setText(addressMatcher.group());
+        } else {
+            addressInput.setText(raw);
+        }
+        Matcher pinMatcher = Pattern.compile("(?<!\\d)(\\d{8})(?!\\d)").matcher(raw);
+        if (pinMatcher.find()) pinInput.setText(pinMatcher.group(1));
     }
 
-    private void openController(String rawTarget, String pairingPin, String relayRaw) {
+    private void openController(String rawTarget, String pairingPin) {
         String target = rawTarget == null ? "" : rawTarget.trim();
-        if (target.isEmpty()) { toast("Enter a Device ID or direct address"); return; }
+        if (target.isEmpty()) { toast("Enter a Local Device ID or direct address"); return; }
         String pin = pairingPin == null ? "" : pairingPin.trim();
         if (!pin.isEmpty() && !pin.matches("\\d{8}")) { toast("PIN must contain 8 digits"); return; }
-        String relay = relayRaw == null ? "" : relayRaw.trim();
         String address;
         String id = digits(target);
-        if (validDeviceId(id)) {
-            if (relay.isEmpty()) relay = DEFAULT_RELAY;
-            if (!relay.startsWith("https://") && !relay.startsWith("http://127.0.0.1") && !relay.startsWith("http://localhost")) { toast("Use an HTTPS relay URL"); return; }
-            address = relay.replaceAll("/+$", "") + "/connect/" + id;
+        if (validLanId(id)) {
+            String ip = decodeLanId(id);
+            if (ip == null) { toast("Local Device ID is invalid"); return; }
+            address = "http://" + ip + ":45911/remote";
             target = id;
         } else {
             address = normalizeDirectAddress(target);
             if (address.isEmpty()) { toast("Invalid direct address"); return; }
         }
-        prefs.edit().putString(KEY_ADDRESS, target).putString(KEY_PIN, pin).putString(KEY_RELAY, relay).apply();
-        saveDevice(target, relay, "Windows PC");
+        prefs.edit().putString(KEY_ADDRESS, target).putString(KEY_PIN, pin).apply();
+        saveDevice(target, "Windows PC");
         showController(address, pin);
     }
 
@@ -345,22 +345,65 @@ public final class MainActivity extends Activity {
         String value = raw == null ? "" : raw.trim();
         if (value.isEmpty()) return "";
         if (!value.startsWith("http://") && !value.startsWith("https://")) value = "http://" + value;
+        if (!value.matches("https?://[^/]+(:\\d+)?(/.*)?")) return "";
+        if (!value.matches("https?://[^/]+:\\d+(/.*)?")) {
+            int slash = value.indexOf('/', value.indexOf("//") + 2);
+            value = slash < 0 ? value + ":45911" : value.substring(0, slash) + ":45911" + value.substring(slash);
+        }
         if (!value.contains("/remote")) { if (value.endsWith("/")) value += "remote"; else value += "/remote"; }
         return value;
     }
 
     private String digits(String raw) { return raw == null ? "" : raw.replaceAll("\\D", ""); }
-    private boolean validDeviceId(String raw) {
-        String value = digits(raw); if (value.length() != 12) return false; int sum = 0; int parity = value.length() % 2;
-        for (int i = 0; i < value.length(); i++) { int d = value.charAt(i) - '0'; if (i % 2 == parity) { d *= 2; if (d > 9) d -= 9; } sum += d; }
-        return sum % 10 == 0;
-    }
-    private String formatDeviceId(String id) { String d = digits(id); return d.length() == 12 ? d.substring(0,3)+" "+d.substring(3,6)+" "+d.substring(6,9)+" "+d.substring(9,12) : id; }
 
-    private void saveDevice(String target, String relay, String name) {
+    private boolean validLanId(String raw) { return decodeLanId(raw) != null; }
+
+    private String formatLanId(String id) {
+        String d = digits(id);
+        return d.length() == 12 ? d.substring(0,3)+" "+d.substring(3,6)+" "+d.substring(6,9)+" "+d.substring(9,12) : id;
+    }
+
+    private String decodeLanId(String raw) {
+        try {
+            String value = digits(raw);
+            if (value.length() != 12 || value.charAt(0) != '3' || !luhnValid(value)) return null;
+            long encoded = Long.parseLong(value.substring(1, 11));
+            if (encoded < 0 || encoded > 0xFFFFFFFFL) return null;
+            long plain = unpermute32(encoded);
+            int a = (int)((plain >>> 24) & 255), b = (int)((plain >>> 16) & 255), c = (int)((plain >>> 8) & 255), d = (int)(plain & 255);
+            if (!isLocalIpv4(a,b,c,d)) return null;
+            return a+"."+b+"."+c+"."+d;
+        } catch (Throwable ignored) { return null; }
+    }
+
+    private long unpermute32(long value) {
+        final int[] keys = {0xA3B1,0xC6EF,0x91D7,0x5B2D,0xE37A,0x4F19};
+        int left=(int)((value>>>16)&0xFFFF), right=(int)(value&0xFFFF);
+        for(int i=keys.length-1;i>=0;i--){ int oldRight=left; int oldLeft=(right ^ lanRound(oldRight,keys[i])) & 0xFFFF; left=oldLeft; right=oldRight; }
+        return ((long)left<<16) | (right&0xFFFFL);
+    }
+
+    private int lanRound(int value,int key){
+        long x=((value&0xFFFFL)+(key&0xFFFFL))&0xFFFFFFFFL;
+        x ^= (x<<7)&0xFFFFFFFFL; x ^= x>>>9; x=(x*0x9E37L)&0xFFFFFFFFL; x ^= x>>>16;
+        return (int)x&0xFFFF;
+    }
+
+    private boolean luhnValid(String value){
+        int sum=0, parity=value.length()%2;
+        for(int i=0;i<value.length();i++){char ch=value.charAt(i);if(ch<'0'||ch>'9')return false;int d=ch-'0';if(i%2==parity){d*=2;if(d>9)d-=9;}sum+=d;}
+        return sum%10==0;
+    }
+
+    private boolean isLocalIpv4(int a,int b,int c,int d){
+        if(a==10 || (a==172&&b>=16&&b<=31) || (a==192&&b==168) || (a==169&&b==254)) return true;
+        return a==100&&b>=64&&b<=127;
+    }
+
+    private void saveDevice(String target, String name) {
         try {
             JSONArray current = new JSONArray(prefs.getString(KEY_SAVED, "[]")); JSONArray next = new JSONArray();
-            JSONObject item = new JSONObject(); item.put("target", target); item.put("relay", relay); item.put("name", name); item.put("lastUsed", System.currentTimeMillis()); next.put(item);
+            JSONObject item = new JSONObject(); item.put("target", target); item.put("name", name); item.put("lastUsed", System.currentTimeMillis()); next.put(item);
             for (int i=0;i<current.length() && next.length()<12;i++) { JSONObject old=current.optJSONObject(i); if(old!=null && !target.equals(old.optString("target"))) next.put(old); }
             prefs.edit().putString(KEY_SAVED, next.toString()).apply();
             if (savedContainer != null) renderSavedDevices();
@@ -371,23 +414,27 @@ public final class MainActivity extends Activity {
         if (savedContainer == null) return; savedContainer.removeAllViews();
         try {
             JSONArray items = new JSONArray(prefs.getString(KEY_SAVED, "[]"));
-            if (items.length() == 0) { TextView empty=text("Saved Device IDs appear here after you connect.",12,muted,Typeface.NORMAL); savedContainer.addView(empty); return; }
+            if (items.length() == 0) { TextView empty=text("Saved Local Device IDs appear here after you connect.",12,muted,Typeface.NORMAL); savedContainer.addView(empty); return; }
             for (int i=0;i<items.length();i++) {
-                JSONObject item=items.optJSONObject(i); if(item==null) continue; String target=item.optString("target"); String relay=item.optString("relay",prefs.getString(KEY_RELAY,DEFAULT_RELAY));
+                JSONObject item=items.optJSONObject(i); if(item==null) continue; String target=item.optString("target");
                 LinearLayout row=card(); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
                 TextView dot=text("●",16,Color.rgb(100,116,139),Typeface.BOLD); row.addView(dot,new LinearLayout.LayoutParams(dp(28),dp(40)));
-                LinearLayout copy=new LinearLayout(this); copy.setOrientation(LinearLayout.VERTICAL); copy.addView(text(validDeviceId(target)?formatDeviceId(target):target,15,Color.WHITE,Typeface.BOLD)); TextView status=text(validDeviceId(target)?"checking presence…":"direct LAN address",10,muted,Typeface.NORMAL); copy.addView(status); row.addView(copy,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
-                Button open=button("Open",false); open.setOnClickListener(v->openController(target,"",relay)); row.addView(open,new LinearLayout.LayoutParams(dp(84),dp(46))); savedContainer.addView(row,marginTop(dp(8),ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
-                if(validDeviceId(target)) checkPresence(relay,target,dot,status);
+                boolean local=validLanId(target); String ip=local?decodeLanId(target):null;
+                LinearLayout copy=new LinearLayout(this); copy.setOrientation(LinearLayout.VERTICAL); copy.addView(text(local?formatLanId(target):target,15,Color.WHITE,Typeface.BOLD)); TextView status=text(local?"checking "+ip+"…":"direct LAN address",10,muted,Typeface.NORMAL); copy.addView(status); row.addView(copy,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+                Button open=button("Open",false); open.setOnClickListener(v->openController(target,"")); row.addView(open,new LinearLayout.LayoutParams(dp(84),dp(46))); savedContainer.addView(row,marginTop(dp(8),ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+                if(local) checkPresence(target,dot,status);
             }
         } catch (Throwable error) { savedContainer.addView(text("Saved devices could not be loaded.",12,muted,Typeface.NORMAL)); }
     }
 
-    private void checkPresence(String relay, String id, TextView dot, TextView status) {
+    private void checkPresence(String id, TextView dot, TextView status) {
         new Thread(() -> {
-            boolean online=false; String label="offline";
-            try { URL url=new URL(relay.replaceAll("/+$","")+"/v1/presence/"+id); HttpURLConnection c=(HttpURLConnection)url.openConnection(); c.setConnectTimeout(4000); c.setReadTimeout(4000); c.setRequestMethod("GET"); if(c.getResponseCode()==200){BufferedReader br=new BufferedReader(new InputStreamReader(c.getInputStream())); StringBuilder b=new StringBuilder(); String line; while((line=br.readLine())!=null)b.append(line); JSONObject j=new JSONObject(b.toString()); online=j.optBoolean("online",false); label=online?"online · "+j.optString("name","Windows PC"):"offline";} c.disconnect(); } catch(Throwable ignored){}
-            final boolean result=online; final String text=label; runOnUiThread(()->{dot.setTextColor(result?success:Color.rgb(248,113,113));status.setText(text);status.setTextColor(result?success:Color.rgb(248,113,113));});
+            boolean online=false; String ip=decodeLanId(id); String label="offline / unreachable";
+            try {
+                URL url=new URL("http://"+ip+":45911/api/remote/hello"); HttpURLConnection c=(HttpURLConnection)url.openConnection(); c.setConnectTimeout(1800); c.setReadTimeout(1800); c.setRequestMethod("GET");
+                if(c.getResponseCode()==200){BufferedReader br=new BufferedReader(new InputStreamReader(c.getInputStream()));StringBuilder b=new StringBuilder();String line;while((line=br.readLine())!=null)b.append(line);JSONObject j=new JSONObject(b.toString());online=j.optBoolean("active",false);label=online?"online · "+ip:"reachable · receiving paused";} c.disconnect();
+            } catch(Throwable ignored){}
+            final boolean result=online; final String text=label; runOnUiThread(()->{dot.setTextColor(result?success:Color.rgb(248,180,70));status.setText(text);status.setTextColor(result?success:Color.rgb(248,180,70));});
         }).start();
     }
 
@@ -413,7 +460,7 @@ public final class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " TexiolDexkMobile/1.2.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " TexiolDexkMobile/1.3.0");
         webView.addJavascriptInterface(new NativeBridge(), "DexkNative");
 
         progressBar = new ProgressBar(this);
@@ -627,3 +674,4 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+

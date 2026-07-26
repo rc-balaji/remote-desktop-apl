@@ -1,27 +1,11 @@
-# Dexk Mobile Controller v1.2.0
+# Texiol's Dexk Mobile Controller v1.3.0
 
-The Android application controls an approved receiving Windows PC.
+Android controller-only application for a Windows Dexk host on the same LAN or trusted VPN.
 
-## Connect
+- Scan the Windows pairing QR.
+- Enter a 12-digit Local Device ID or direct LAN address.
+- Use Touchpad or Touchscreen mode.
+- No phone hosting, screen sharing, accessibility service, or QR generation.
+- No relay or public-internet Device-ID routing.
 
-- Scan the expiring QR displayed by Dexk on Windows.
-- Or enter the Windows address and one-time PIN manually.
-
-## Session modes
-
-- **Guide Pointer:** independent labelled pointer that does not move/click the Windows system cursor.
-- **Control:** exclusive approved use of Windows' single system cursor.
-- **Touchpad:** large relative pad with mouse buttons and vertical/horizontal scrolling.
-- **Touchscreen:** full remote screen with direct touch and an optional floating precision pad.
-
-## Not included
-
-- Phone screen sharing/mirroring
-- Android receiving/hosting
-- AccessibilityService
-- MediaProjection
-- Foreground host service
-- Mobile QR generation
-- Unattended access
-
-QR scanning uses Google Code Scanner through Google Play services; Dexk itself does not declare camera permission.
+A Local Device ID decodes locally to a private IPv4 address on port 45911. The Windows host still requires an expiring PIN and visible approval.
