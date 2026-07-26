@@ -1,10 +1,10 @@
 $ErrorActionPreference = "Stop"
-$Output = "LCTRemoteAssist-Resilient-v0.4.0.exe"
-
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $root
+New-Item -ItemType Directory -Force -Path dist | Out-Null
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"
 $env:CGO_ENABLED = "0"
-
-go test ./cmd/lctremote
-go build -trimpath -ldflags "-H windowsgui -s -w" -o $Output ./cmd/lctremote
-Get-FileHash ".\$Output" -Algorithm SHA256
+go test ./...
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o "dist/LCTRemoteAssist-BrowserShell-v0.5.0.exe" ./cmd/lctremote
+Get-FileHash "dist/LCTRemoteAssist-BrowserShell-v0.5.0.exe" -Algorithm SHA256

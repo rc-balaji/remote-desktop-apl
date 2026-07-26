@@ -1,21 +1,23 @@
-# Security notes
+# Security boundary
 
-## Consent boundaries
+v0.5 is a consent-based LAN/VPN engineering build, not an internet-facing remote-access service.
 
-The host must start receiving, share a one-time PIN and approve the incoming request in a visible Windows dialog. Remote-control, clipboard and file permissions remain host-controlled throughout the session.
+## Present safeguards
 
-The project intentionally omits hidden operation, unattended persistence, lock-screen bypass, privilege escalation and security-software evasion.
+- Receiving disabled by default
+- Six-digit one-time PIN regenerated on every start
+- Native Windows approval dialog for every session
+- Eight PIN attempts per source IP per minute
+- 256-bit random session token
+- Five-minute inactive-session expiry
+- Loopback-only host administration API
+- Immediate permission revocation
+- File-size and filename sanitization
+- Local event logging
+- No unattended mode, persistence, startup registration or hidden operation
 
-## Cryptography
+## Critical limitation
 
-Windows-to-Windows sessions use ephemeral X25519 key agreement and AES-256-GCM encrypted frames.
+Remote traffic is HTTP. The PIN, screen frames and input traffic are not transport encrypted. Use only on a trusted private LAN or inside a trusted VPN. Do not expose TCP port 45911 to the internet.
 
-Android-to-Windows sessions use ephemeral P-256 ECDH. The derived session key includes the ECDH secret, PIN, random salt and both nonces. HMAC authenticates the complete public-key/nonce transcript before AES-256-GCM traffic begins. A passive network capture therefore does not expose the six-digit PIN to a simple offline verifier based only on the transcript.
-
-## Network exposure
-
-Desktop direct sessions listen on TCP 45900. Android controller sessions listen on TCP 45901. Prefer LAN or an authenticated VPN. Do not broadly port-forward these ports on a production network without firewall restrictions, rate limiting, monitoring and an external security review.
-
-## Review status
-
-The source has not received an independent penetration test or formal cryptographic audit. Treat v0.4 as a controlled engineering preview.
+A public SaaS release requires authenticated encryption, device identity, certificate rotation, relay isolation, TURN/QUIC infrastructure, abuse controls, signed updates and external security review.

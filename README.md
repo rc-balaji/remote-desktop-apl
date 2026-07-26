@@ -1,79 +1,55 @@
-# LCT Remote Assist Resilient v0.4.0
+# LCT Remote Assist v0.5 BrowserShell
 
-A consent-first Windows remote-support client plus an Android controller. This release concentrates on responsiveness under load and on practical phone-based control.
+A consent-based remote-support prototype designed to eliminate the repeated Windows **Not Responding** failure caused by the previous custom-painted Win32 UI.
 
-## Release files
+## What changed
 
-- `dist/LCTRemoteAssist-Resilient-v0.4.0.exe` — compiled 64-bit Windows executable.
-- `android-controller/` — Android Studio/Gradle project.
-- `.github/workflows/build-all.yml` — builds both the Windows EXE and Android APK in GitHub Actions.
+The Windows executable is now a headless engine. It opens the host dashboard in Microsoft Edge or Chrome **app mode**, so browser rendering is isolated from screen capture, JPEG encoding, network requests, input injection and file transfers.
 
-## What works
+The controller is responsive HTML/JavaScript served directly by the Windows host. It works from:
 
-### Windows-to-Windows
+- Another Windows, macOS or Linux browser
+- Android/iPhone browser
+- The included Android WebView companion project
 
-- Visible incoming-session approval and one-time PIN.
-- Encrypted live screen viewing.
-- Separate collaboration pointer and explicit Control mode.
-- Mouse and keyboard control.
-- Clipboard text and file transfer.
-- Copyable device address and PIN.
+## Working features
 
-### Android-to-Windows
+- Start/stop receiving
+- Copyable direct address, PIN and device ID
+- Visible Windows approval for every connection
+- Latest-frame-only screen delivery
+- Static-screen frame suppression
+- Direct-touch and trackpad modes
+- Left/right click, wheel, Space, Enter, Backspace and Esc
+- Physical and mobile keyboard text input
+- Clipboard send/get
+- Phone/PC-to-host file upload up to 100 MB
+- Immediate permission changes and disconnect
+- Sessions, performance metrics and local logs
+- Brute-force PIN throttling
+- No unattended access, persistence, hidden mode or startup installation
 
-- Direct touch mode.
-- Laptop-style trackpad mode.
-- One-finger pointer movement and tapping.
-- Long-press/right-click and two-finger scrolling.
-- Left click, right click, Space, Enter, Backspace and Esc buttons.
-- Android software keyboard input.
-- Clipboard send/get.
-- Phone-to-PC file upload through Android's document picker.
-- Data-saver, balanced and high-detail screen modes.
-- Pinch-to-zoom viewer.
-- Host-side permission changes during the session.
-- Latency display.
+## Run
 
-## Responsiveness architecture
+1. Run `LCTRemoteAssist-BrowserShell-v0.5.0.exe`.
+2. Edge/Chrome opens as an application window.
+3. Press **Start receiving**.
+4. On the controller device, open the shown address such as `http://192.168.1.20:45911`.
+5. Enter the PIN and approve the Windows dialog.
 
-v0.4 removes several sources of apparent Windows hangs:
+## Network boundary
 
-1. The desktop viewer keeps only the newest compressed frame; stale frames are discarded.
-2. JPEG decode and pixel conversion run outside the Windows UI thread.
-3. Repaint notifications are coalesced instead of flooding the message queue.
-4. The viewer reuses a persistent graphics backbuffer instead of creating a full-window bitmap on every frame.
-5. Static desktops are detected before JPEG encoding and skipped between periodic refreshes.
-6. Capture interval adapts to actual capture/encode/send time.
-7. Permission, clipboard and disconnect operations no longer wait for network writes on the UI thread.
-8. Remote collaboration-pointer updates are coalesced on the overlay window.
-9. Android touch events use a bounded sender queue rather than spawning unlimited work.
+This v0.5 build uses HTTP and is intended only for a **trusted LAN or trusted VPN**. Do not port-forward it or expose port 45911 directly to the public internet.
 
-## Connect from Android
+## Received files and logs
 
-1. Run `LCTRemoteAssist-Resilient-v0.4.0.exe` on the Windows PC.
-2. Click **Start receiving**.
-3. Open the Android controller.
-4. Enter the Windows address shown by the EXE, for example `192.168.1.25:45900`.
-5. Enter the six-digit one-time PIN.
-6. The Android app automatically changes the desktop port `45900` to the mobile gateway port `45901`.
-7. Approve the visible request on Windows.
+- Files: `%USERPROFILE%\Downloads\LCT Remote Assist`
+- Log: `%LOCALAPPDATA%\LCTRemoteAssist\engine.log`
 
-Both devices must be on the same LAN/VPN or the relevant ports must be reachable. This release does not include a hosted AnyDesk-style numeric-ID relay service.
+## Build
 
-## Build Android APK with GitHub Actions
+```powershell
+./build-windows.ps1
+```
 
-Upload this whole project to a GitHub repository, then open:
-
-`Actions → Build Windows and Android → Run workflow`
-
-Download the artifact named `LCTRemoteMobile-Android-v0.4.0`. Its ZIP contains `app-debug.apk`.
-
-## Security model
-
-- Every incoming session requires a one-time PIN and visible host approval.
-- Desktop sessions use ephemeral X25519 and AES-256-GCM.
-- Android sessions use ephemeral P-256 ECDH, transcript authentication tied to the PIN, and AES-256-GCM.
-- Mouse/keyboard, clipboard and files can be revoked by the Windows host.
-- No unattended access, hidden mode, service persistence, privilege escalation or lock-screen bypass is included.
-
-This is an engineering preview, not a security-audited production remote-access platform. Read `docs/SECURITY.md` before exposing either port to the public internet.
+The combined GitHub Actions workflow builds the Windows executable and Android APK artifact.

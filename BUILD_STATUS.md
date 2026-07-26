@@ -1,21 +1,15 @@
 # Build status
 
-## Windows
-
-- Cross-compilation target: Windows x86-64 GUI.
-- Go source compilation/test: passed.
-- Output format verification: PE32+ Windows GUI executable.
-- Output: `dist/LCTRemoteAssist-Resilient-v0.4.0.exe`.
-- The executable was not interactively run inside this Linux build environment.
-
-## Android
-
-- Native Android source project: complete.
-- Gradle/GitHub Actions build workflow: included.
-- Java source was parser-checked locally; no Java syntax errors were detected before expected missing-Android-SDK symbol errors.
-- Cross-language P-256 ECDH, transcript HMAC and AES-GCM protocol compatibility was executed successfully with a Go server and Java client self-test.
-- An Android SDK is not installed in this environment, so an APK was not compiled here. GitHub Actions builds `app-debug.apk` using the same Android/Gradle toolchain pattern that built the earlier NetLens project.
-
-## Physical testing
-
-Not completed here. Both Windows and Android releases require real-device testing using `docs/TEST_PLAN_v0.4.0.md` before production use.
+- Go source formatting: passed
+- `go test ./...`: passed
+- Linux smoke server: passed
+- Host status/start/stop APIs: passed
+- Remote connect/session token: passed
+- Latest-frame endpoint: passed
+- Input endpoint schema: passed
+- Clipboard send/get: passed
+- Multipart file upload: passed
+- Windows cross-compilation: passed
+- Output format: PE32+ x86-64 Windows GUI executable
+- Physical Windows UI/capture soak test: required on the user's machines
+- Android source generated; APK must be built through the included workflow because Android SDK is unavailable in this environment

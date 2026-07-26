@@ -1,1 +1,1 @@
-# No reflection-based serialization is used.
+# No custom rules required for the WebView companion.

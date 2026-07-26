@@ -1,0 +1,493 @@
+//go:build windows
+
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"image"
+	"image/jpeg"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+	"unicode/utf16"
+	"unsafe"
+)
+
+const (
+	SRCCOPY                = 0x00CC0020
+	DIB_RGB_COLORS         = 0
+	BI_RGB                 = 0
+	SM_CXSCREEN            = 0
+	SM_CYSCREEN            = 1
+	MB_YESNO               = 0x00000004
+	MB_ICONQUESTION        = 0x00000020
+	MB_SETFOREGROUND       = 0x00010000
+	IDYES                  = 6
+	MOUSEEVENTF_MOVE       = 0x0001
+	MOUSEEVENTF_LEFTDOWN   = 0x0002
+	MOUSEEVENTF_LEFTUP     = 0x0004
+	MOUSEEVENTF_RIGHTDOWN  = 0x0008
+	MOUSEEVENTF_RIGHTUP    = 0x0010
+	MOUSEEVENTF_MIDDLEDOWN = 0x0020
+	MOUSEEVENTF_MIDDLEUP   = 0x0040
+	MOUSEEVENTF_WHEEL      = 0x0800
+	INPUT_MOUSE            = 0
+	INPUT_KEYBOARD         = 1
+	KEYEVENTF_KEYUP        = 0x0002
+	KEYEVENTF_UNICODE      = 0x0004
+	CF_UNICODETEXT         = 13
+	GMEM_MOVEABLE          = 0x0002
+	GMEM_ZEROINIT          = 0x0040
+)
+
+type BITMAPINFOHEADER struct {
+	BiSize          uint32
+	BiWidth         int32
+	BiHeight        int32
+	BiPlanes        uint16
+	BiBitCount      uint16
+	BiCompression   uint32
+	BiSizeImage     uint32
+	BiXPelsPerMeter int32
+	BiYPelsPerMeter int32
+	BiClrUsed       uint32
+	BiClrImportant  uint32
+}
+
+type RGBQUAD struct{ Blue, Green, Red, Reserved byte }
+type BITMAPINFO struct {
+	BmiHeader BITMAPINFOHEADER
+	BmiColors [1]RGBQUAD
+}
+
+type MOUSEINPUT struct {
+	Dx, Dy      int32
+	MouseData   uint32
+	DwFlags     uint32
+	Time        uint32
+	DwExtraInfo uintptr
+}
+
+type KEYBDINPUT struct {
+	WVk         uint16
+	WScan       uint16
+	DwFlags     uint32
+	Time        uint32
+	DwExtraInfo uintptr
+}
+
+type INPUT struct {
+	Type uint32
+	_pad uint32
+	Data [32]byte
+}
+
+var (
+	user32   = syscall.NewLazyDLL("user32.dll")
+	gdi32    = syscall.NewLazyDLL("gdi32.dll")
+	kernel32 = syscall.NewLazyDLL("kernel32.dll")
+
+	pGetSystemMetrics           = user32.NewProc("GetSystemMetrics")
+	pGetDC                      = user32.NewProc("GetDC")
+	pReleaseDC                  = user32.NewProc("ReleaseDC")
+	pSetCursorPos               = user32.NewProc("SetCursorPos")
+	pMouseEvent                 = user32.NewProc("mouse_event")
+	pKeybdEvent                 = user32.NewProc("keybd_event")
+	pSendInput                  = user32.NewProc("SendInput")
+	pMessageBoxW                = user32.NewProc("MessageBoxW")
+	pOpenClipboard              = user32.NewProc("OpenClipboard")
+	pCloseClipboard             = user32.NewProc("CloseClipboard")
+	pEmptyClipboard             = user32.NewProc("EmptyClipboard")
+	pSetClipboardData           = user32.NewProc("SetClipboardData")
+	pGetClipboardData           = user32.NewProc("GetClipboardData")
+	pIsClipboardFormatAvailable = user32.NewProc("IsClipboardFormatAvailable")
+
+	pCreateCompatibleDC     = gdi32.NewProc("CreateCompatibleDC")
+	pCreateCompatibleBitmap = gdi32.NewProc("CreateCompatibleBitmap")
+	pSelectObject           = gdi32.NewProc("SelectObject")
+	pDeleteObject           = gdi32.NewProc("DeleteObject")
+	pDeleteDC               = gdi32.NewProc("DeleteDC")
+	pBitBlt                 = gdi32.NewProc("BitBlt")
+	pStretchBlt             = gdi32.NewProc("StretchBlt")
+	pSetStretchBltMode      = gdi32.NewProc("SetStretchBltMode")
+	pGetDIBits              = gdi32.NewProc("GetDIBits")
+
+	pGlobalAlloc  = kernel32.NewProc("GlobalAlloc")
+	pGlobalLock   = kernel32.NewProc("GlobalLock")
+	pGlobalUnlock = kernel32.NewProc("GlobalUnlock")
+	pGlobalFree   = kernel32.NewProc("GlobalFree")
+)
+
+type ScreenCapturer struct {
+	maxW   int
+	sw, sh int
+	ow, oh int
+	memDC  uintptr
+	bmp    uintptr
+	oldBmp uintptr
+	buf    []byte
+	rgba   *image.RGBA
+}
+
+func newScreenCapturer(maxW int) (*ScreenCapturer, error) {
+	c := &ScreenCapturer{maxW: maxW}
+	if err := c.ensure(); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *ScreenCapturer) ensure() error {
+	sw, sh := screenWidth(), screenHeight()
+	if sw <= 0 || sh <= 0 {
+		return errors.New("invalid screen size")
+	}
+	ow, oh := sw, sh
+	if sw > c.maxW {
+		ow = c.maxW
+		oh = sh * c.maxW / sw
+	}
+	if c.memDC != 0 && c.sw == sw && c.sh == sh && c.ow == ow && c.oh == oh {
+		return nil
+	}
+	c.Close()
+	screenDC, _, _ := pGetDC.Call(0)
+	if screenDC == 0 {
+		return errors.New("GetDC failed")
+	}
+	defer pReleaseDC.Call(0, screenDC)
+	memDC, _, _ := pCreateCompatibleDC.Call(screenDC)
+	if memDC == 0 {
+		return errors.New("CreateCompatibleDC failed")
+	}
+	bmp, _, _ := pCreateCompatibleBitmap.Call(screenDC, uintptr(ow), uintptr(oh))
+	if bmp == 0 {
+		pDeleteDC.Call(memDC)
+		return errors.New("CreateCompatibleBitmap failed")
+	}
+	old, _, _ := pSelectObject.Call(memDC, bmp)
+	c.sw, c.sh, c.ow, c.oh = sw, sh, ow, oh
+	c.memDC, c.bmp, c.oldBmp = memDC, bmp, old
+	c.buf = make([]byte, ow*oh*4)
+	c.rgba = image.NewRGBA(image.Rect(0, 0, ow, oh))
+	return nil
+}
+
+func (c *ScreenCapturer) Close() {
+	if c.memDC != 0 {
+		if c.oldBmp != 0 {
+			pSelectObject.Call(c.memDC, c.oldBmp)
+		}
+		if c.bmp != 0 {
+			pDeleteObject.Call(c.bmp)
+		}
+		pDeleteDC.Call(c.memDC)
+	}
+	c.memDC, c.bmp, c.oldBmp = 0, 0, 0
+	c.buf, c.rgba = nil, nil
+}
+
+func sampledFrameHash(buf []byte) uint64 {
+	const offset = uint64(1469598103934665603)
+	const prime = uint64(1099511628211)
+	h := offset
+	step := 128
+	if len(buf) < step {
+		step = 4
+	}
+	for i := 0; i+2 < len(buf); i += step {
+		h ^= uint64(buf[i])
+		h *= prime
+		h ^= uint64(buf[i+1])
+		h *= prime
+		h ^= uint64(buf[i+2])
+		h *= prime
+	}
+	return h
+}
+
+func (c *ScreenCapturer) CaptureJPEG(quality int, previousHash uint64, force bool) ([]byte, int, int, uint64, bool, error) {
+	if err := c.ensure(); err != nil {
+		return nil, 0, 0, 0, false, err
+	}
+	screenDC, _, _ := pGetDC.Call(0)
+	if screenDC == 0 {
+		return nil, 0, 0, 0, false, errors.New("GetDC failed")
+	}
+	defer pReleaseDC.Call(0, screenDC)
+	var r uintptr
+	if c.ow != c.sw || c.oh != c.sh {
+		pSetStretchBltMode.Call(c.memDC, 4)
+		r, _, _ = pStretchBlt.Call(c.memDC, 0, 0, uintptr(c.ow), uintptr(c.oh), screenDC, 0, 0, uintptr(c.sw), uintptr(c.sh), SRCCOPY)
+	} else {
+		r, _, _ = pBitBlt.Call(c.memDC, 0, 0, uintptr(c.ow), uintptr(c.oh), screenDC, 0, 0, SRCCOPY)
+	}
+	if r == 0 {
+		return nil, 0, 0, 0, false, errors.New("screen copy failed")
+	}
+	bmi := BITMAPINFO{BmiHeader: BITMAPINFOHEADER{BiSize: uint32(unsafe.Sizeof(BITMAPINFOHEADER{})), BiWidth: int32(c.ow), BiHeight: -int32(c.oh), BiPlanes: 1, BiBitCount: 32, BiCompression: BI_RGB}}
+	r, _, _ = pGetDIBits.Call(c.memDC, c.bmp, 0, uintptr(c.oh), uintptr(unsafe.Pointer(&c.buf[0])), uintptr(unsafe.Pointer(&bmi)), DIB_RGB_COLORS)
+	if r == 0 {
+		return nil, 0, 0, 0, false, errors.New("GetDIBits failed")
+	}
+	hash := sampledFrameHash(c.buf)
+	if !force && hash == previousHash {
+		return nil, c.ow, c.oh, hash, false, nil
+	}
+	for i := 0; i < c.ow*c.oh; i++ {
+		c.rgba.Pix[i*4] = c.buf[i*4+2]
+		c.rgba.Pix[i*4+1] = c.buf[i*4+1]
+		c.rgba.Pix[i*4+2] = c.buf[i*4]
+		c.rgba.Pix[i*4+3] = 255
+	}
+	var enc bytes.Buffer
+	enc.Grow(c.ow * c.oh / 3)
+	if err := jpeg.Encode(&enc, c.rgba, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, 0, 0, 0, false, err
+	}
+	return enc.Bytes(), c.ow, c.oh, hash, true, nil
+}
+
+func screenWidth() int  { r, _, _ := pGetSystemMetrics.Call(SM_CXSCREEN); return int(r) }
+func screenHeight() int { r, _, _ := pGetSystemMetrics.Call(SM_CYSCREEN); return int(r) }
+
+func localIPv4() string {
+	ifaces, _ := net.Interfaces()
+	var fallback string
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := iface.Addrs()
+		for _, addr := range addrs {
+			var ip net.IP
+			switch v := addr.(type) {
+			case *net.IPNet:
+				ip = v.IP
+			case *net.IPAddr:
+				ip = v.IP
+			}
+			if ip == nil || ip.To4() == nil || ip.IsLoopback() {
+				continue
+			}
+			s := ip.String()
+			if strings.HasPrefix(s, "192.168.") || strings.HasPrefix(s, "10.") || strings.HasPrefix(s, "172.16.") || strings.HasPrefix(s, "172.17.") || strings.HasPrefix(s, "172.18.") || strings.HasPrefix(s, "172.19.") || strings.HasPrefix(s, "172.2") || strings.HasPrefix(s, "172.3") {
+				return s
+			}
+			if fallback == "" {
+				fallback = s
+			}
+		}
+	}
+	if fallback != "" {
+		return fallback
+	}
+	return "127.0.0.1"
+}
+
+func approveConnection(name, ip string) bool {
+	title, _ := syscall.UTF16PtrFromString(appName + " — Connection request")
+	message := fmt.Sprintf("%s (%s) wants to view this computer.\n\nThe session requires the one-time PIN and will remain visibly logged.\n\nAllow this connection?", name, ip)
+	text, _ := syscall.UTF16PtrFromString(message)
+	r, _, _ := pMessageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), MB_YESNO|MB_ICONQUESTION|MB_SETFOREGROUND)
+	return r == IDYES
+}
+
+type InputEvent struct {
+	Type   string  `json:"type"`
+	X      float64 `json:"x,omitempty"`
+	Y      float64 `json:"y,omitempty"`
+	DX     int32   `json:"dx,omitempty"`
+	DY     int32   `json:"dy,omitempty"`
+	Button string  `json:"button,omitempty"`
+	Down   bool    `json:"down,omitempty"`
+	Delta  int32   `json:"delta,omitempty"`
+	Key    uint16  `json:"key,omitempty"`
+	Text   string  `json:"text,omitempty"`
+}
+
+func applyInput(e InputEvent) error {
+	switch e.Type {
+	case "move_abs":
+		x := int32(e.X * float64(maxInt(1, screenWidth()-1)))
+		y := int32(e.Y * float64(maxInt(1, screenHeight()-1)))
+		pSetCursorPos.Call(uintptr(x), uintptr(y))
+	case "move_rel":
+		pMouseEvent.Call(MOUSEEVENTF_MOVE, uintptr(e.DX), uintptr(e.DY), 0, 0)
+	case "button":
+		var flag uint32
+		switch e.Button {
+		case "left":
+			if e.Down {
+				flag = MOUSEEVENTF_LEFTDOWN
+			} else {
+				flag = MOUSEEVENTF_LEFTUP
+			}
+		case "right":
+			if e.Down {
+				flag = MOUSEEVENTF_RIGHTDOWN
+			} else {
+				flag = MOUSEEVENTF_RIGHTUP
+			}
+		case "middle":
+			if e.Down {
+				flag = MOUSEEVENTF_MIDDLEDOWN
+			} else {
+				flag = MOUSEEVENTF_MIDDLEUP
+			}
+		default:
+			return errors.New("unknown mouse button")
+		}
+		pMouseEvent.Call(uintptr(flag), 0, 0, 0, 0)
+	case "wheel":
+		pMouseEvent.Call(MOUSEEVENTF_WHEEL, 0, 0, uintptr(uint32(e.Delta)), 0)
+	case "key":
+		flags := uintptr(0)
+		if !e.Down {
+			flags = KEYEVENTF_KEYUP
+		}
+		pKeybdEvent.Call(uintptr(e.Key), 0, flags, 0)
+	case "text":
+		return sendUnicodeText(e.Text)
+	default:
+		return errors.New("unknown input event")
+	}
+	return nil
+}
+
+func sendUnicodeText(text string) error {
+	units := utf16.Encode([]rune(text))
+	for _, u := range units {
+		down := INPUT{Type: INPUT_KEYBOARD}
+		up := INPUT{Type: INPUT_KEYBOARD}
+		kd := KEYBDINPUT{WScan: u, DwFlags: KEYEVENTF_UNICODE}
+		ku := KEYBDINPUT{WScan: u, DwFlags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP}
+		*(*KEYBDINPUT)(unsafe.Pointer(&down.Data[0])) = kd
+		*(*KEYBDINPUT)(unsafe.Pointer(&up.Data[0])) = ku
+		inputs := [2]INPUT{down, up}
+		r, _, err := pSendInput.Call(2, uintptr(unsafe.Pointer(&inputs[0])), unsafe.Sizeof(INPUT{}))
+		if r != 2 {
+			return fmt.Errorf("SendInput failed: %v", err)
+		}
+	}
+	return nil
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func setClipboardText(text string) error {
+	for i := 0; i < 10; i++ {
+		r, _, _ := pOpenClipboard.Call(0)
+		if r != 0 {
+			break
+		}
+		if i == 9 {
+			return errors.New("clipboard is busy")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	defer pCloseClipboard.Call()
+	pEmptyClipboard.Call()
+	utf := utf16.Encode([]rune(text + "\x00"))
+	size := uintptr(len(utf) * 2)
+	h, _, _ := pGlobalAlloc.Call(GMEM_MOVEABLE|GMEM_ZEROINIT, size)
+	if h == 0 {
+		return errors.New("GlobalAlloc failed")
+	}
+	ptr, _, _ := pGlobalLock.Call(h)
+	if ptr == 0 {
+		pGlobalFree.Call(h)
+		return errors.New("GlobalLock failed")
+	}
+	dst := unsafe.Slice((*uint16)(unsafe.Pointer(ptr)), len(utf))
+	copy(dst, utf)
+	pGlobalUnlock.Call(h)
+	r, _, _ := pSetClipboardData.Call(CF_UNICODETEXT, h)
+	if r == 0 {
+		pGlobalFree.Call(h)
+		return errors.New("SetClipboardData failed")
+	}
+	return nil
+}
+
+func getClipboardText() (string, error) {
+	ok, _, _ := pIsClipboardFormatAvailable.Call(CF_UNICODETEXT)
+	if ok == 0 {
+		return "", errors.New("clipboard has no text")
+	}
+	for i := 0; i < 10; i++ {
+		r, _, _ := pOpenClipboard.Call(0)
+		if r != 0 {
+			break
+		}
+		if i == 9 {
+			return "", errors.New("clipboard is busy")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	defer pCloseClipboard.Call()
+	h, _, _ := pGetClipboardData.Call(CF_UNICODETEXT)
+	if h == 0 {
+		return "", errors.New("GetClipboardData failed")
+	}
+	ptr, _, _ := pGlobalLock.Call(h)
+	if ptr == 0 {
+		return "", errors.New("GlobalLock failed")
+	}
+	defer pGlobalUnlock.Call(h)
+	p := (*[1 << 28]uint16)(unsafe.Pointer(ptr))
+	n := 0
+	for n < len(p) && p[n] != 0 {
+		n++
+	}
+	return string(utf16.Decode(p[:n])), nil
+}
+
+func appDataDirectory() string {
+	if v := os.Getenv("LOCALAPPDATA"); v != "" {
+		return filepath.Join(v, "LCTRemoteAssist")
+	}
+	return filepath.Join(os.TempDir(), "LCTRemoteAssist")
+}
+
+func incomingDirectory() string {
+	home, _ := os.UserHomeDir()
+	if home == "" {
+		return filepath.Join(appDataDirectory(), "Received Files")
+	}
+	return filepath.Join(home, "Downloads", "LCT Remote Assist")
+}
+
+func openAppWindow(url string) error {
+	candidates := []string{
+		filepath.Join(os.Getenv("ProgramFiles(x86)"), "Microsoft", "Edge", "Application", "msedge.exe"),
+		filepath.Join(os.Getenv("ProgramFiles"), "Microsoft", "Edge", "Application", "msedge.exe"),
+		filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "Edge", "Application", "msedge.exe"),
+		filepath.Join(os.Getenv("ProgramFiles"), "Google", "Chrome", "Application", "chrome.exe"),
+		filepath.Join(os.Getenv("ProgramFiles(x86)"), "Google", "Chrome", "Application", "chrome.exe"),
+	}
+	profile := filepath.Join(appDataDirectory(), "BrowserProfile")
+	_ = os.MkdirAll(profile, 0755)
+	for _, path := range candidates {
+		if path == "" {
+			continue
+		}
+		if _, err := os.Stat(path); err == nil {
+			cmd := exec.Command(path, "--app="+url, "--start-maximized", "--user-data-dir="+profile, "--no-first-run")
+			return cmd.Start()
+		}
+	}
+	// Windows default browser fallback.
+	return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+}

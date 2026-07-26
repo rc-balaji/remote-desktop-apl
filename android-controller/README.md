@@ -1,21 +1,12 @@
-# LCT Remote Mobile v0.4.0
+# LCT Remote Mobile v0.5
 
-Android controller for `LCTRemoteAssist-Resilient-v0.4.0.exe`.
+Android WebView companion for the LCT Remote Assist BrowserShell engine.
 
-## Build APK
+1. Build the APK through the included GitHub Actions workflow.
+2. Open the Windows v0.5 host and press **Start receiving**.
+3. Enter the direct address shown by Windows, for example `http://192.168.1.20:45911`.
+4. Enter the one-time PIN and approve the visible Windows prompt.
 
-Upload this folder as a GitHub repository and run `Actions → Build Android Controller APK`, or open the project in Android Studio and build the debug APK.
+The remote controller webpage supplies direct-touch mode, trackpad mode, mouse buttons, scrolling, keyboard shortcuts, clipboard and file upload.
 
-The GitHub artifact contains:
-
-`app/build/outputs/apk/debug/app-debug.apk`
-
-## Connect
-
-1. Start receiving in the Windows v0.4 EXE.
-2. Enter the displayed Windows address, including `:45900` if shown.
-3. Enter the one-time PIN.
-4. The Android app automatically connects to the Windows mobile gateway on TCP 45901.
-5. Approve the request on Windows.
-
-See the main project README and security notes before exposing the gateway outside a LAN/VPN.
+This build uses cleartext HTTP and is intended only for a trusted LAN or VPN. It is not safe for direct exposure to the public internet.

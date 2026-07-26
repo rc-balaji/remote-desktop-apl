@@ -1,0 +1,754 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"mime/multipart"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	appName       = "LCT Remote Assist"
+	appVersion    = "0.5.0 BrowserShell"
+	hostUIPort    = 45910
+	remotePort    = 45911
+	maxUploadSize = 100 << 20
+)
+
+//go:embed web/*
+var webFiles embed.FS
+
+type PermissionSet struct {
+	Control   bool `json:"control"`
+	Clipboard bool `json:"clipboard"`
+	Files     bool `json:"files"`
+}
+
+type Session struct {
+	Token        string    `json:"-"`
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	RemoteAddr   string    `json:"remoteAddress"`
+	ConnectedAt  time.Time `json:"connectedAt"`
+	LastActivity time.Time `json:"lastActivity"`
+	Quality      string    `json:"quality"`
+}
+
+type LogEntry struct {
+	Time    time.Time `json:"time"`
+	Level   string    `json:"level"`
+	Message string    `json:"message"`
+}
+
+type Frame struct {
+	Seq      uint64
+	Width    int
+	Height   int
+	JPEG     []byte
+	Captured time.Time
+}
+
+type FrameHub struct {
+	mu    sync.Mutex
+	frame *Frame
+	wait  chan struct{}
+}
+
+func NewFrameHub() *FrameHub { return &FrameHub{wait: make(chan struct{})} }
+
+func (h *FrameHub) Publish(f *Frame) {
+	h.mu.Lock()
+	h.frame = f
+	close(h.wait)
+	h.wait = make(chan struct{})
+	h.mu.Unlock()
+}
+
+func (h *FrameHub) Wait(after uint64, timeout time.Duration) *Frame {
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	for {
+		h.mu.Lock()
+		f := h.frame
+		ch := h.wait
+		if f != nil && f.Seq > after {
+			out := &Frame{Seq: f.Seq, Width: f.Width, Height: f.Height, JPEG: f.JPEG, Captured: f.Captured}
+			h.mu.Unlock()
+			return out
+		}
+		h.mu.Unlock()
+		select {
+		case <-ch:
+		case <-deadline.C:
+			return nil
+		}
+	}
+}
+
+type attemptWindow struct {
+	Started time.Time
+	Count   int
+}
+
+type App struct {
+	mu          sync.RWMutex
+	active      bool
+	pin         string
+	deviceID    string
+	permissions PermissionSet
+	sessions    map[string]*Session
+	logs        []LogEntry
+	attempts    map[string]attemptWindow
+	frameHub    *FrameHub
+	frameSeq    atomic.Uint64
+	captureFPS  atomic.Int64
+	captureMS   atomic.Int64
+	dropped     atomic.Uint64
+	startedAt   time.Time
+	shutdown    chan struct{}
+}
+
+func NewApp() *App {
+	host, _ := os.Hostname()
+	sum := sha256.Sum256([]byte(host + "|LCTRemoteAssist"))
+	n := uint64(0)
+	for _, b := range sum[:8] {
+		n = n<<8 | uint64(b)
+	}
+	id := fmt.Sprintf("%09d", n%1_000_000_000)
+	a := &App{
+		pin:         newPIN(),
+		deviceID:    id,
+		permissions: PermissionSet{Control: true, Clipboard: true, Files: true},
+		sessions:    map[string]*Session{},
+		attempts:    map[string]attemptWindow{},
+		frameHub:    NewFrameHub(),
+		startedAt:   time.Now(),
+		shutdown:    make(chan struct{}),
+	}
+	a.addLog("info", "Engine started. Receiving is paused until you press Start receiving.")
+	return a
+}
+
+func newPIN() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	n := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+	return fmt.Sprintf("%06d", n%1_000_000)
+}
+
+func newToken(bytesN int) string {
+	b := make([]byte, bytesN)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (a *App) addLog(level, message string) {
+	a.mu.Lock()
+	a.logs = append(a.logs, LogEntry{Time: time.Now(), Level: level, Message: message})
+	if len(a.logs) > 250 {
+		a.logs = append([]LogEntry(nil), a.logs[len(a.logs)-250:]...)
+	}
+	a.mu.Unlock()
+	log.Printf("[%s] %s", level, message)
+}
+
+func (a *App) sessionCount() int {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return len(a.sessions)
+}
+
+func (a *App) startCaptureLoop() {
+	go func() {
+		capturer, err := newScreenCapturer(1920)
+		if err != nil {
+			a.addLog("error", "Screen capture initialization failed: "+err.Error())
+			return
+		}
+		defer capturer.Close()
+		var previous uint64
+		var fpsCount int64
+		fpsWindow := time.Now()
+		for {
+			select {
+			case <-a.shutdown:
+				return
+			default:
+			}
+			a.mu.RLock()
+			active := a.active
+			sessions := len(a.sessions)
+			a.mu.RUnlock()
+			if !active || sessions == 0 {
+				time.Sleep(250 * time.Millisecond)
+				previous = 0
+				continue
+			}
+			started := time.Now()
+			data, w, h, hash, changed, err := capturer.CaptureJPEG(76, previous, time.Since(fpsWindow) > 2*time.Second)
+			elapsed := time.Since(started)
+			a.captureMS.Store(elapsed.Milliseconds())
+			if err != nil {
+				a.addLog("error", "Screen capture failed: "+err.Error())
+				time.Sleep(time.Second)
+				continue
+			}
+			previous = hash
+			if changed && len(data) > 0 {
+				seq := a.frameSeq.Add(1)
+				a.frameHub.Publish(&Frame{Seq: seq, Width: w, Height: h, JPEG: data, Captured: time.Now()})
+				fpsCount++
+			}
+			if time.Since(fpsWindow) >= time.Second {
+				a.captureFPS.Store(fpsCount)
+				fpsCount = 0
+				fpsWindow = time.Now()
+			}
+			// Adaptive cap: never backlog. Static screens naturally use near-zero bandwidth.
+			target := 110 * time.Millisecond
+			if elapsed < target {
+				time.Sleep(target - elapsed)
+			}
+		}
+	}()
+}
+
+func (a *App) startSessionCleaner() {
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-a.shutdown:
+				return
+			case <-ticker.C:
+				cutoff := time.Now().Add(-5 * time.Minute)
+				a.mu.Lock()
+				for token, s := range a.sessions {
+					if s.LastActivity.Before(cutoff) {
+						delete(a.sessions, token)
+						a.logs = append(a.logs, LogEntry{Time: time.Now(), Level: "info", Message: "Expired inactive session: " + s.Name})
+					}
+				}
+				a.mu.Unlock()
+			}
+		}
+	}()
+}
+
+func (a *App) statusPayload() map[string]any {
+	a.mu.RLock()
+	sessions := make([]Session, 0, len(a.sessions))
+	for _, s := range a.sessions {
+		sessions = append(sessions, *s)
+	}
+	logs := append([]LogEntry(nil), a.logs...)
+	active, pin, perms := a.active, a.pin, a.permissions
+	a.mu.RUnlock()
+	ip := localIPv4()
+	return map[string]any{
+		"appName": appName, "version": appVersion, "active": active,
+		"deviceId": a.deviceID, "pin": pin,
+		"directAddress": fmt.Sprintf("http://%s:%d", ip, remotePort),
+		"permissions":   perms, "sessions": sessions, "logs": logs,
+		"captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load(),
+		"frameSequence": a.frameSeq.Load(), "droppedFrames": a.dropped.Load(),
+		"uptimeSeconds": int64(time.Since(a.startedAt).Seconds()),
+	}
+}
+
+func jsonResponse(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func decodeJSON(r *http.Request, dst any) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
+	defer r.Body.Close()
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	return dec.Decode(dst)
+}
+
+func isLoopbackRequest(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func loopbackOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackRequest(r) {
+			http.Error(w, "local access only", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+func (a *App) allowAttempt(ip string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now()
+	aw := a.attempts[ip]
+	if aw.Started.IsZero() || now.Sub(aw.Started) > time.Minute {
+		aw = attemptWindow{Started: now}
+	}
+	aw.Count++
+	a.attempts[ip] = aw
+	return aw.Count <= 8
+}
+
+func (a *App) authenticate(r *http.Request) (*Session, error) {
+	token := r.Header.Get("X-Session-Token")
+	if token == "" {
+		token = r.URL.Query().Get("token")
+	}
+	if token == "" {
+		return nil, errors.New("missing session token")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.sessions[token]
+	if s == nil {
+		return nil, errors.New("invalid or expired session")
+	}
+	s.LastActivity = time.Now()
+	return s, nil
+}
+
+func (a *App) hostMux() http.Handler {
+	mux := http.NewServeMux()
+	sub, _ := fs.Sub(webFiles, "web")
+	files := http.FileServer(http.FS(sub))
+	mux.Handle("/assets/", http.StripPrefix("/assets/", files))
+	mux.HandleFunc("/host", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		serveEmbedded(w, "web/host.html", "text/html; charset=utf-8")
+	}))
+	mux.HandleFunc("/", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/host", http.StatusTemporaryRedirect)
+	}))
+	mux.HandleFunc("/api/host/status", loopbackOnly(func(w http.ResponseWriter, r *http.Request) { jsonResponse(w, 200, a.statusPayload()) }))
+	mux.HandleFunc("/api/host/start", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		a.mu.Lock()
+		a.active = true
+		a.pin = newPIN()
+		a.mu.Unlock()
+		a.addLog("success", "Receiving started. A new one-time PIN was generated.")
+		jsonResponse(w, 200, a.statusPayload())
+	}))
+	mux.HandleFunc("/api/host/stop", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		a.mu.Lock()
+		a.active = false
+		a.sessions = map[string]*Session{}
+		a.pin = newPIN()
+		a.mu.Unlock()
+		a.addLog("info", "Receiving stopped and all sessions were closed.")
+		jsonResponse(w, 200, a.statusPayload())
+	}))
+	mux.HandleFunc("/api/host/permissions", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		var p PermissionSet
+		if err := decodeJSON(r, &p); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		a.mu.Lock()
+		a.permissions = p
+		a.mu.Unlock()
+		a.addLog("info", fmt.Sprintf("Permissions updated: control=%v clipboard=%v files=%v", p.Control, p.Clipboard, p.Files))
+		jsonResponse(w, 200, map[string]any{"ok": true})
+	}))
+	mux.HandleFunc("/api/host/disconnect", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		var req struct {
+			ID string `json:"id"`
+		}
+		if err := decodeJSON(r, &req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		a.mu.Lock()
+		for token, s := range a.sessions {
+			if s.ID == req.ID {
+				delete(a.sessions, token)
+				a.logs = append(a.logs, LogEntry{Time: time.Now(), Level: "info", Message: "Disconnected session: " + s.Name})
+			}
+		}
+		a.mu.Unlock()
+		jsonResponse(w, 200, map[string]any{"ok": true})
+	}))
+	mux.HandleFunc("/api/host/shutdown", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		jsonResponse(w, 200, map[string]any{"ok": true})
+		go func() { time.Sleep(250 * time.Millisecond); close(a.shutdown); os.Exit(0) }()
+	}))
+	return securityHeaders(mux)
+}
+
+func serveEmbedded(w http.ResponseWriter, name, contentType string) {
+	b, err := webFiles.ReadFile(name)
+	if err != nil {
+		http.Error(w, "asset unavailable", 500)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(b)
+}
+
+func (a *App) remoteMux() http.Handler {
+	mux := http.NewServeMux()
+	sub, _ := fs.Sub(webFiles, "web")
+	files := http.FileServer(http.FS(sub))
+	mux.Handle("/assets/", http.StripPrefix("/assets/", files))
+	mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, r *http.Request) {
+		serveEmbedded(w, "web/manifest.json", "application/manifest+json")
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		serveEmbedded(w, "web/remote.html", "text/html; charset=utf-8")
+	})
+	mux.HandleFunc("/api/remote/hello", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.RLock()
+		active := a.active
+		perms := a.permissions
+		a.mu.RUnlock()
+		jsonResponse(w, 200, map[string]any{"active": active, "permissions": perms, "deviceId": a.deviceID, "version": appVersion})
+	})
+	mux.HandleFunc("/api/remote/connect", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		ip := clientIP(r)
+		if !a.allowAttempt(ip) {
+			http.Error(w, "too many attempts; wait one minute", 429)
+			return
+		}
+		var req struct {
+			PIN     string `json:"pin"`
+			Name    string `json:"name"`
+			Quality string `json:"quality"`
+		}
+		if err := decodeJSON(r, &req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		req.Name = strings.TrimSpace(req.Name)
+		if req.Name == "" {
+			req.Name = "Remote browser"
+		}
+		if len(req.Name) > 60 {
+			req.Name = req.Name[:60]
+		}
+		a.mu.RLock()
+		active, pin := a.active, a.pin
+		perms := a.permissions
+		a.mu.RUnlock()
+		if !active {
+			http.Error(w, "host is not receiving", 409)
+			return
+		}
+		if req.PIN != pin {
+			a.addLog("warning", "Rejected incorrect PIN attempt from "+ip)
+			http.Error(w, "incorrect PIN", 401)
+			return
+		}
+		if !approveConnection(req.Name, ip) {
+			a.addLog("warning", "Host declined connection from "+req.Name+" ("+ip+")")
+			http.Error(w, "host declined the request", 403)
+			return
+		}
+		token := newToken(32)
+		id := newToken(6)
+		s := &Session{Token: token, ID: id, Name: req.Name, RemoteAddr: ip, ConnectedAt: time.Now(), LastActivity: time.Now(), Quality: req.Quality}
+		a.mu.Lock()
+		a.sessions[token] = s
+		a.mu.Unlock()
+		a.addLog("success", "Approved remote session: "+req.Name+" from "+ip)
+		jsonResponse(w, 200, map[string]any{"token": token, "sessionId": id, "permissions": perms, "screenWidth": screenWidth(), "screenHeight": screenHeight()})
+	})
+	mux.HandleFunc("/api/remote/status", func(w http.ResponseWriter, r *http.Request) {
+		s, err := a.authenticate(r)
+		if err != nil {
+			http.Error(w, err.Error(), 401)
+			return
+		}
+		a.mu.RLock()
+		active, perms := a.active, a.permissions
+		a.mu.RUnlock()
+		jsonResponse(w, 200, map[string]any{"active": active, "permissions": perms, "session": s, "frameSequence": a.frameSeq.Load(), "captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load()})
+	})
+	mux.HandleFunc("/api/remote/frame", func(w http.ResponseWriter, r *http.Request) {
+		_, err := a.authenticate(r)
+		if err != nil {
+			http.Error(w, err.Error(), 401)
+			return
+		}
+		after, _ := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
+		f := a.frameHub.Wait(after, 3*time.Second)
+		if f == nil {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+		w.Header().Set("X-Frame-Seq", strconv.FormatUint(f.Seq, 10))
+		w.Header().Set("X-Frame-Width", strconv.Itoa(f.Width))
+		w.Header().Set("X-Frame-Height", strconv.Itoa(f.Height))
+		w.Header().Set("X-Frame-Time", strconv.FormatInt(f.Captured.UnixMilli(), 10))
+		_, _ = w.Write(f.JPEG)
+	})
+	mux.HandleFunc("/api/remote/input", func(w http.ResponseWriter, r *http.Request) {
+		_, err := a.authenticate(r)
+		if err != nil {
+			http.Error(w, err.Error(), 401)
+			return
+		}
+		a.mu.RLock()
+		allowed := a.permissions.Control
+		a.mu.RUnlock()
+		if !allowed {
+			http.Error(w, "remote control disabled by host", 403)
+			return
+		}
+		var e InputEvent
+		if err := decodeJSON(r, &e); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if err := applyInput(e); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		jsonResponse(w, 200, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("/api/remote/clipboard", func(w http.ResponseWriter, r *http.Request) {
+		_, err := a.authenticate(r)
+		if err != nil {
+			http.Error(w, err.Error(), 401)
+			return
+		}
+		a.mu.RLock()
+		allowed := a.permissions.Clipboard
+		a.mu.RUnlock()
+		if !allowed {
+			http.Error(w, "clipboard disabled by host", 403)
+			return
+		}
+		switch r.Method {
+		case http.MethodGet:
+			text, err := getClipboardText()
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			jsonResponse(w, 200, map[string]any{"text": text})
+		case http.MethodPost:
+			var req struct {
+				Text string `json:"text"`
+			}
+			if err := decodeJSON(r, &req); err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
+			if len(req.Text) > 1<<20 {
+				http.Error(w, "clipboard too large", 413)
+				return
+			}
+			if err := setClipboardText(req.Text); err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			a.addLog("info", "Remote clipboard text received")
+			jsonResponse(w, 200, map[string]any{"ok": true})
+		default:
+			http.Error(w, "method", 405)
+		}
+	})
+	mux.HandleFunc("/api/remote/upload", func(w http.ResponseWriter, r *http.Request) {
+		s, err := a.authenticate(r)
+		if err != nil {
+			http.Error(w, err.Error(), 401)
+			return
+		}
+		a.mu.RLock()
+		allowed := a.permissions.Files
+		a.mu.RUnlock()
+		if !allowed {
+			http.Error(w, "file receiving disabled by host", 403)
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize+1<<20)
+		if err := r.ParseMultipartForm(maxUploadSize); err != nil {
+			http.Error(w, "file too large or invalid upload", 400)
+			return
+		}
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			http.Error(w, "file missing", 400)
+			return
+		}
+		defer file.Close()
+		path, err := saveIncomingFile(header, file)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		a.addLog("success", fmt.Sprintf("Received file from %s: %s", s.Name, filepath.Base(path)))
+		jsonResponse(w, 200, map[string]any{"ok": true, "filename": filepath.Base(path)})
+	})
+	mux.HandleFunc("/api/remote/disconnect", func(w http.ResponseWriter, r *http.Request) {
+		s, err := a.authenticate(r)
+		if err != nil {
+			http.Error(w, err.Error(), 401)
+			return
+		}
+		token := r.Header.Get("X-Session-Token")
+		if token == "" {
+			token = r.URL.Query().Get("token")
+		}
+		a.mu.Lock()
+		delete(a.sessions, token)
+		a.mu.Unlock()
+		a.addLog("info", "Remote session disconnected: "+s.Name)
+		jsonResponse(w, 200, map[string]any{"ok": true})
+	})
+	return securityHeaders(mux)
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func saveIncomingFile(header *multipart.FileHeader, src multipart.File) (string, error) {
+	name := filepath.Base(strings.ReplaceAll(header.Filename, "\\", "/"))
+	if name == "." || name == "" {
+		name = "received-file"
+	}
+	dir := incomingDirectory()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, name)
+	if _, err := os.Stat(path); err == nil {
+		ext := filepath.Ext(name)
+		base := strings.TrimSuffix(name, ext)
+		path = filepath.Join(dir, fmt.Sprintf("%s-%s%s", base, time.Now().Format("20060102-150405"), ext))
+	}
+	out, err := os.Create(path)
+	if err != nil {
+		return "", err
+	}
+	defer out.Close()
+	n, err := io.Copy(out, io.LimitReader(src, maxUploadSize+1))
+	if err != nil {
+		return "", err
+	}
+	if n > maxUploadSize {
+		_ = os.Remove(path)
+		return "", errors.New("file exceeds 100 MB limit")
+	}
+	return path, nil
+}
+
+func setupLogging() {
+	dir := appDataDirectory()
+	_ = os.MkdirAll(dir, 0755)
+	f, err := os.OpenFile(filepath.Join(dir, "engine.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	if err == nil {
+		log.SetOutput(f)
+	}
+	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
+}
+
+func main() {
+	setupLogging()
+	app := NewApp()
+	localLn, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", hostUIPort))
+	if err != nil {
+		// An existing instance is likely running.
+		_ = openAppWindow(fmt.Sprintf("http://127.0.0.1:%d/host", hostUIPort))
+		return
+	}
+	remoteLn, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", remotePort))
+	if err != nil {
+		log.Fatalf("remote listener: %v", err)
+	}
+	app.startCaptureLoop()
+	app.startSessionCleaner()
+	localServer := &http.Server{Handler: app.hostMux(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	remoteServer := &http.Server{Handler: app.remoteMux(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 1 << 20}
+	go func() {
+		if err := localServer.Serve(localLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("host server: %v", err)
+		}
+	}()
+	go func() {
+		if err := remoteServer.Serve(remoteLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("remote server: %v", err)
+		}
+	}()
+	time.Sleep(250 * time.Millisecond)
+	if err := openAppWindow(fmt.Sprintf("http://127.0.0.1:%d/host", hostUIPort)); err != nil {
+		log.Printf("open app window: %v", err)
+	}
+	<-app.shutdown
+}
