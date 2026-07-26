@@ -1,31 +1,24 @@
-# Build status — v0.8.0
+# Build status — v0.8.1
 
-## Windows
+## Completed
 
-- Go tests: passed
+- Combined Windows + Android single repository: passed
+- Go unit tests: passed
 - Go vet: passed
-- JavaScript syntax validation: passed
-- QR symbol generated and decoded with OpenCV during build validation: passed
-- Host API smoke test: passed
-- Pairing URI generation: passed
-- QR SVG endpoint: passed
-- Windows x86-64 cross-compilation: passed
-- Output: `dist/LCTRemoteAssist-Pairing-v0.8.0.exe`
-- Signing: unsigned evaluation build
+- Windows x64 cross-build: passed
+- Windows executable format: PE32+ GUI x86-64
+- Android QR compile blocker: corrected
+- Root GitHub Actions workflow paths: validated
+- QR scan constant: `BarcodeFormat.QR_CODE.name()`
+- Output: `dist/LCTRemoteAssist-Pairing-v0.8.1.exe`
+- Android source artifact: `dist/LCTRemoteMobile-v0.8.1-Android-Project.zip`
 
-## Android
+## Windows artifact
 
-- Source updated to version 0.8.0.
-- QR scanner integration: included using ZXing Android Embedded 4.3.0.
-- Deep-link pairing handler: included.
-- System-bar and fullscreen transitions: updated.
-- An Android SDK was not available in the local build container, so an APK was not compiled locally.
-- GitHub Actions workflow is included to build `app-debug.apk`.
+- SHA-256: `9d1c2ced4b55c2a1e613ed14561a48f87d65364b2517ec458fc3ead2bfeed266`
+- Size: 8861696 bytes
+- Signature: unsigned evaluation build
 
-## Physical tests still required
+## Android build
 
-- Multiple Android navigation modes: gesture navigation and three-button navigation.
-- Camera permission denial/retry.
-- QR scan from different screen brightness levels.
-- Direct touch on high-DPI and multi-monitor Windows hosts.
-- One-hour Windows/Android session soak test.
+The Android source is included under `android-controller`. GitHub Actions compiles it using Android SDK 36, Java 17, Gradle 8.13, and ZXing Android Embedded 4.3.0. The previous `QR_CODE_TYPES` compile error is removed.

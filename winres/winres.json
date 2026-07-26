@@ -23,19 +23,19 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "0.8.0.0",
-          "product_version": "0.8.0.0"
+          "file_version": "0.8.1.0",
+          "product_version": "0.8.1.0"
         },
         "info": {
           "0409": {
             "CompanyName": "La Confianza Technologies",
             "FileDescription": "Consent-based remote support and collaboration client",
-            "FileVersion": "0.8.0.0",
+            "FileVersion": "0.8.1.0",
             "InternalName": "LCTRemoteAssist",
             "LegalCopyright": "Copyright 2026 La Confianza Technologies",
-            "OriginalFilename": "LCTRemoteAssist-Pairing-v0.8.0.exe",
+            "OriginalFilename": "LCTRemoteAssist-Pairing-v0.8.1.exe",
             "ProductName": "LCT Remote Assist Pairing",
-            "ProductVersion": "0.8.0 Pairing Release Candidate"
+            "ProductVersion": "0.8.1 Pairing Release Candidate"
           }
         }
       }

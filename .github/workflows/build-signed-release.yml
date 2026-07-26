@@ -27,7 +27,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $commit = "${{ github.sha }}".Substring(0,12)
           $time = (Get-Date).ToUniversalTime().ToString("o")
-          go build -trimpath -buildvcs=false -ldflags "-H=windowsgui -X main.buildCommit=$commit -X main.buildTime=$time -X main.buildChannel=signed-release" -o dist/LCTRemoteAssist-Pairing-v0.8.0.exe ./cmd/lctremote
+          go build -trimpath -buildvcs=false -ldflags "-H=windowsgui -X main.buildCommit=$commit -X main.buildTime=$time -X main.buildChannel=signed-release" -o dist/LCTRemoteAssist-Pairing-v0.8.1.exe ./cmd/lctremote
       - name: Import code-signing certificate
         if: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 != '' }}
         shell: pwsh
@@ -38,13 +38,13 @@ jobs:
         shell: pwsh
         run: |
           $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Sort-Object FullName -Descending | Select-Object -First 1).FullName
-          & $signtool sign /fd SHA256 /f certificate.pfx /p "${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}" /tr http://timestamp.digicert.com /td SHA256 dist/LCTRemoteAssist-Pairing-v0.8.0.exe
-          & $signtool verify /pa /v dist/LCTRemoteAssist-Pairing-v0.8.0.exe
+          & $signtool sign /fd SHA256 /f certificate.pfx /p "${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}" /tr http://timestamp.digicert.com /td SHA256 dist/LCTRemoteAssist-Pairing-v0.8.1.exe
+          & $signtool verify /pa /v dist/LCTRemoteAssist-Pairing-v0.8.1.exe
       - name: Generate checksums
         shell: pwsh
         run: |
-          (Get-FileHash dist/LCTRemoteAssist-Pairing-v0.8.0.exe -Algorithm SHA256).Hash.ToLower() | Out-File dist/LCTRemoteAssist-Pairing-v0.8.0.exe.sha256 -Encoding ascii
+          (Get-FileHash dist/LCTRemoteAssist-Pairing-v0.8.1.exe -Algorithm SHA256).Hash.ToLower() | Out-File dist/LCTRemoteAssist-Pairing-v0.8.1.exe.sha256 -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: LCTRemoteAssist-Windows-v0.8.0
+          name: LCTRemoteAssist-Windows-v0.8.1
           path: dist/*

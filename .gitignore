@@ -1,0 +1,20 @@
+# Go
+*.test
+*.out
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+
+# Release secrets
+*.pfx
+*.p12
+certificate.*
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/

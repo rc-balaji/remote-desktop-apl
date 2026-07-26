@@ -1,4 +1,11 @@
-# LCT Remote Assist v0.8.0 Pairing RC
+# LCT Remote Assist v0.8.1 Pairing RC
+
+## Android build correction
+
+- Replaced the unavailable `IntentIntegrator.QR_CODE_TYPES` symbol.
+- QR-only scanning now uses `BarcodeFormat.QR_CODE.name()`, supported by ZXing Android Embedded 4.3.0.
+- Android version updated to 0.8.1 / versionCode 9.
+- The root GitHub Actions workflow builds Windows and Android from the same repository.
 
 ## Mobile layout reliability
 

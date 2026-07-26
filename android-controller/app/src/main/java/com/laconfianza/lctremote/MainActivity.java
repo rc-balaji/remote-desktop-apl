@@ -43,6 +43,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.google.zxing.BarcodeFormat;
 import com.google.zxing.integration.android.IntentIntegrator;
 import com.google.zxing.integration.android.IntentResult;
 
@@ -424,7 +425,7 @@ public final class MainActivity extends Activity {
 
     private void scanPairingQr() {
         IntentIntegrator integrator = new IntentIntegrator(this);
-        integrator.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE_TYPES);
+        integrator.setDesiredBarcodeFormats(BarcodeFormat.QR_CODE.name());
         integrator.setPrompt("Scan the QR shown on the Windows Receive page");
         integrator.setBeepEnabled(false);
         integrator.setOrientationLocked(false);

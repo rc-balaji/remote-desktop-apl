@@ -1,8 +1,8 @@
 {
   "product": "LCT Remote Assist Pairing",
-  "version": "0.8.0 Pairing RC",
-  "artifact": "LCTRemoteAssist-Pairing-v0.8.0.exe",
-  "sha256": "5bd5207c4460018a6d6cab86f5e5d6137b7ed623a8fe1137f6243f3502fe4a83",
+  "version": "0.8.1 Pairing RC",
+  "artifact": "LCTRemoteAssist-Pairing-v0.8.1.exe",
+  "sha256": "9d1c2ced4b55c2a1e613ed14561a48f87d65364b2517ec458fc3ead2bfeed266",
   "sizeBytes": 8861696,
   "target": "windows/amd64",
   "signed": false,
@@ -12,7 +12,8 @@
     "QR pairing",
     "separate participant cursors",
     "visible approval",
-    "expiring PIN"
+    "expiring PIN",
+    "single-repository Windows and Android build"
   ],
-  "builtAt": "2026-07-26T04:53:54.314728+00:00"
+  "builtAt": "2026-07-26T05:08:34.365892+00:00"
 }
