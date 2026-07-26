@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Texiol's Dexk</title>
-  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/dexk-icon-192.png">
+  <link rel="apple-touch-icon" href="/assets/dexk-icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body class="host-body">
 <div class="desktop-app">
@@ -41,7 +43,7 @@
       <div class="security-posture">
         <div class="security-posture-icon">✓</div>
         <div><strong>Secure by design</strong><p>Receiving starts manually, every session needs an expiring PIN and visible approval, and sensitive permissions start disabled.</p></div>
-        <div class="security-posture-meta"><span id="buildChannel">Unsigned evaluation</span><small id="buildVersion">v1.1.0</small></div>
+        <div class="security-posture-meta"><span id="buildChannel">Unsigned evaluation</span><small id="buildVersion">v1.2.0</small></div>
       </div>
 
       <div class="primary-actions">
@@ -61,7 +63,7 @@
         <article class="panel quick-connect-panel">
           <div class="panel-head"><div><span class="panel-kicker">QUICK CONNECT</span><h3>Join a session in seconds</h3></div><button class="text-button" data-go="connect">Advanced options</button></div>
           <div class="quick-connect-row">
-            <div class="address-composer"><span class="composer-icon">⌁</span><input id="homeRemoteAddress" placeholder="192.168.1.25:45911" autocomplete="off"><button id="pasteHomeAddress" class="mini-action">Paste</button></div>
+            <div class="address-composer"><span class="composer-icon">⌁</span><input id="homeRemoteAddress" placeholder="Device ID or 192.168.1.25:45911" autocomplete="off"><button id="pasteHomeAddress" class="mini-action">Paste</button></div>
             <button id="homeConnectBtn" class="primary-button">Open controller</button>
           </div>
           <div id="recentConnections" class="recent-strip"></div>
@@ -93,7 +95,7 @@
             <button id="pastePairLink" class="scan-pair-button secondary"><span>⌁</span><strong>Paste pairing link</strong><small>Paste an dexk:// pairing link copied from another device.</small></button>
           </div>
           <div class="form-grid single">
-            <label class="field-label"><span>Remote address</span><div class="input-shell"><span>⌁</span><input id="connectAddress" placeholder="192.168.1.25:45911" autocomplete="off"><button id="pasteConnectAddress" class="mini-action">Paste</button></div></label>
+            <label class="field-label"><span>Remote address</span><div class="input-shell"><span>⌁</span><input id="connectAddress" placeholder="Device ID or 192.168.1.25:45911" autocomplete="off"><button id="pasteConnectAddress" class="mini-action">Paste</button></div></label>
             <label class="field-label"><span>Pairing PIN <small>auto-filled after QR scan</small></span><div class="input-shell"><span>••</span><input id="connectPin" inputmode="numeric" maxlength="8" placeholder="Optional — enter in controller window"><button id="clearConnectPin" class="mini-action">Clear</button></div></label>
           </div>
           <div class="step-line"><span>2</span><div><strong>Prepare your controller</strong><small>The PIN is entered in the controller window after it opens.</small></div></div>
@@ -110,7 +112,7 @@
           <article class="experience-card"><div class="experience-icon">✓</div><div><strong>Visible consent</strong><p>The remote host must approve the session before the first frame is sent.</p></div></article>
         </aside>
       </div>
-      <article class="panel recent-panel"><div class="panel-head"><div><span class="panel-kicker">RECENT COMPUTERS</span><h3>Reconnect faster</h3></div><button id="clearRecents" class="text-button danger-text">Clear</button></div><div id="recentConnectionList" class="recent-list"></div></article>
+      <article class="panel recent-panel"><div class="panel-head"><div><span class="panel-kicker">SAVED COMPUTERS</span><h3>Quick reconnect with presence</h3></div><button id="clearRecents" class="text-button danger-text">Clear</button></div><div id="recentConnectionList" class="recent-list"></div></article>
     </section>
 
     <section id="page-receive" class="page">
@@ -121,7 +123,7 @@
           <div class="credential-list">
             <label><span>Direct address <small id="selectedAdapter" class="credential-note">automatic routed adapter</small></span><div class="credential-row"><input id="address" readonly><button data-copy="address" class="copy-button">Copy</button></div><div id="alternateAddresses" class="alternate-addresses"></div></label>
             <label><span>One-time PIN <small id="pinExpiry" class="credential-note">rotates automatically</small></span><div class="credential-row"><input id="pin" class="pin-value" readonly><button data-copy="pin" class="copy-button">Copy</button></div></label>
-            <label><span>Device ID</span><div class="credential-row"><input id="deviceId" readonly><button data-copy="deviceId" class="copy-button">Copy</button></div></label>
+            <label><span>Dexk Device ID <small class="credential-note">stable identity for relay connections</small></span><div class="credential-row"><input id="deviceId" readonly><button data-copy="deviceId" class="copy-button">Copy</button></div></label>
           </div>
           <div class="consent-banner"><span>◉</span><div><strong>Approval remains mandatory</strong><p>Knowing the PIN alone does not start a session. Windows shows a visible Yes/No request.</p></div></div>
         </article>
@@ -130,7 +132,7 @@
             <div class="panel-head"><div><span class="panel-kicker">SCAN & CONNECT</span><h3>Scan to connect</h3></div><span id="pairingBadge" class="soft-badge">Paused</span></div>
             <div class="pairing-content">
               <div class="qr-shell"><img id="pairingQr" alt="Pairing QR code" draggable="false"><div id="qrPlaceholder" class="qr-placeholder"><span>▦</span><strong>Start receiving</strong><small>A fresh QR appears with the expiring PIN.</small></div></div>
-              <div class="pairing-copy"><strong>Scan from Dexk Mobile</strong><p>The QR contains the LAN address and expiring PIN. Dexk Mobile scans it; the Windows approval prompt remains mandatory.</p><div class="pairing-actions"><button id="copyPairLink" class="secondary-button">Copy pairing link</button><button id="downloadPairQr" class="text-button">Save QR</button></div></div>
+              <div class="pairing-copy"><strong>Scan from Dexk Mobile</strong><p>The QR contains the stable Device ID, configured relay, LAN fallback address, and expiring PIN. Dexk Mobile scans it; the Windows approval prompt remains mandatory.</p><div class="pairing-actions"><button id="copyPairLink" class="secondary-button">Copy pairing link</button><button id="downloadPairQr" class="text-button">Save QR</button></div></div>
             </div>
           </article>
           <article class="panel permission-summary"><div class="panel-head"><div><span class="panel-kicker">SESSION CAPABILITIES</span><h3>What approved participants can do</h3></div><button class="text-button" data-go="settings">Edit</button></div><div id="receivePermissionSummary" class="capability-list"></div></article>
@@ -157,6 +159,15 @@
           <div class="preference-fields">
             <label class="preference-field"><span>Preferred IPv4 adapter</span><select id="preferredIp"></select><small>Auto selects the adapter Windows routes through. Virtual and host-only adapters are labelled clearly.</small></label>
             <div id="networkAddressDetails" class="network-detail-list"></div>
+          </div>
+        </article>
+
+        <article class="panel preference-card"><div class="panel-head"><div><span class="panel-kicker">DEXK RELAY</span><h3>Device ID connectivity</h3></div><span id="relayStatusBadge" class="soft-badge warning">Disabled</span></div>
+          <div class="preference-fields">
+            <label class="setting-row compact-row"><span class="setting-copy"><strong>Enable Device ID relay</strong><small>Keeps an outbound connection to your hosted relay so controllers can locate this PC by its stable numeric ID.</small></span><span class="toggle"><input id="relayEnabled" type="checkbox"><i></i></span></label>
+            <label class="preference-field"><span>Relay URL</span><input id="relayUrl" type="url" placeholder="https://relay.example.com"><small>Use HTTPS in production. Local testing may use http://127.0.0.1:8787.</small></label>
+            <div id="relayStatusDetail" class="network-detail-list"></div>
+            <button id="saveRelay" class="secondary-button compact">Save relay settings</button>
           </div>
         </article>
         <article class="panel preference-card"><div class="panel-head"><div><span class="panel-kicker">CAPTURE ENGINE</span><h3>Quality and responsiveness</h3></div><button id="savePerformance" class="secondary-button compact">Save</button></div>
@@ -191,6 +202,6 @@
   </div>
 </div>
 <div id="toast" class="toast"></div>
-<script src="/assets/host.js"></script>
+<script src="/host.js"></script>
 </body>
 </html>

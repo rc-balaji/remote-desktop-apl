@@ -1,0 +1,3 @@
+15bb36b64f34265965d0b49702b21b44514e165afeca975082cdac76354f3f2d  Dexk-Relay-linux-amd64
+6fb8665abc26115466a42b4332d1d75ea68025195f264452d02f8abd19d15bdf  Dexk-Relay-linux-arm64
+fdf37dd5ddc4f20ffb0ce32c58cba51cf3b31f487665e13ffaca3014fd07f820  Dexk-Relay-windows-amd64.exe

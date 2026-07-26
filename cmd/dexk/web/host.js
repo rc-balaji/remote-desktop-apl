@@ -1,28 +1,31 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-let state=null,busy=false,lastPairURI='',qrStream=null,qrScanTimer=null,qrFacing='environment';
-const RECENT_KEY='texiol.dexk.recents.v1';
+let state=null,busy=false,lastPairURI='',qrStream=null,qrScanTimer=null,qrFacing='environment',pairRelayOverride='';
+const RECENT_KEY='texiol.dexk.saved.v2';
 
 function escapeHtml(s){return String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
 function toast(message,type='info'){const t=$('#toast');t.textContent=message;t.dataset.type=type;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),2200)}
 async function api(path,opts={}){const headers={...(opts.headers||{})};if(opts.body&&!headers['Content-Type'])headers['Content-Type']='application/json';const r=await fetch(path,{cache:'no-store',...opts,headers});if(!r.ok)throw new Error((await r.text()).trim()||r.statusText);return r.json()}
 function page(name){$$('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.page===name));$$('.page').forEach(x=>x.classList.toggle('active',x.id===`page-${name}`));window.scrollTo({top:0,behavior:'smooth'});if(name==='connect')setTimeout(()=>$('#connectAddress')?.focus(),160)}
 function getRecents(){try{return JSON.parse(localStorage.getItem(RECENT_KEY)||'[]')}catch{return []}}
-function saveRecent(address,name='Windows desktop',quality='balanced'){let items=getRecents().filter(x=>x.address!==address);items.unshift({address,name,quality,lastUsed:new Date().toISOString()});items=items.slice(0,8);localStorage.setItem(RECENT_KEY,JSON.stringify(items));renderRecents()}
+function saveRecent(target,name='Windows desktop',quality='balanced'){const normalized=normalizeTarget(target);const deviceId=deviceIdFromTarget(normalized);let items=getRecents().filter(x=>x.target!==normalized&&x.address!==normalized);items.unshift({target:normalized,deviceId,name,quality,lastUsed:new Date().toISOString()});items=items.slice(0,12);localStorage.setItem(RECENT_KEY,JSON.stringify(items));renderRecents();refreshRecentPresence()}
 function clearRecents(){localStorage.removeItem(RECENT_KEY);renderRecents()}
 function relativeTime(value){const d=new Date(value),seconds=Math.max(1,Math.round((Date.now()-d)/1000));if(seconds<60)return 'just now';if(seconds<3600)return `${Math.floor(seconds/60)}m ago`;if(seconds<86400)return `${Math.floor(seconds/3600)}h ago`;return `${Math.floor(seconds/86400)}d ago`}
-function normalizeAddress(raw){let value=String(raw||'').trim();if(!value)return '';value=value.replace(/^https?:\/\//i,'').replace(/\/$/,'');if(!/:\d+$/.test(value))value+=':45911';return value}
+function deviceIdFromTarget(raw){const digits=String(raw||'').replace(/\D/g,'');return digits.length===12?digits:''}
+function normalizeTarget(raw){let value=String(raw||'').trim();if(!value)return '';const id=deviceIdFromTarget(value);if(id)return id;value=value.replace(/^https?:\/\//i,'').replace(/\/$/,'');if(!/:\d+$/.test(value))value+=':45911';return value}
 function parsePairingLink(raw){
   const value=String(raw||'').trim();
   if(!value)throw new Error('Pairing link is empty');
   let url;
   try{url=new URL(value)}catch{throw new Error('This is not a valid pairing link')}
   if(url.protocol!=='dexk:'||url.hostname!=='pair')throw new Error('This is not a Dexk pairing QR');
-  const address=url.searchParams.get('a')||'',pin=url.searchParams.get('p')||'',expiry=Number(url.searchParams.get('e')||0);
-  if(!address||!/^[0-9]{8}$/.test(pin))throw new Error('The pairing QR is incomplete');
+  const address=url.searchParams.get('a')||'',relay=url.searchParams.get('r')||'',mode=url.searchParams.get('mode')||'',pin=url.searchParams.get('p')||'',expiry=Number(url.searchParams.get('e')||0),device=url.searchParams.get('id')||url.searchParams.get('d')||'';
+  if(!/^[0-9]{8}$/.test(pin))throw new Error('The pairing QR is incomplete');
   if(expiry&&Math.floor(Date.now()/1000)>expiry)throw new Error('This pairing QR has expired');
-  return {address:normalizeAddress(address),pin,target:url.searchParams.get('target')||'windows',device:url.searchParams.get('d')||''};
+  const canRelay=mode==='relay'&&/^https:\/\//i.test(relay)&&!!deviceIdFromTarget(device);
+  const target=canRelay?deviceIdFromTarget(device):normalizeTarget(address);if(!target)throw new Error('The pairing QR has no usable target');
+  return {address:target,pin,relay:canRelay?relay:'',target:url.searchParams.get('target')||'windows',device};
 }
-function applyPairingLink(raw){const pair=parsePairingLink(raw);$('#connectAddress').value=pair.address;$('#connectPin').value=pair.pin;$('#connectMessage').textContent=`Ready to connect to the Windows receiver${pair.device?' '+pair.device:''}.`;page('connect');toast('Pairing details loaded','success');return pair}
+function applyPairingLink(raw){const pair=parsePairingLink(raw);pairRelayOverride=pair.relay||'';$('#connectAddress').value=pair.address;$('#connectPin').value=pair.pin;$('#connectMessage').textContent=`Ready to connect to the Windows receiver${pair.device?' '+pair.device:''}.`;page('connect');toast('Pairing details loaded','success');return pair}
 async function pastePairingLink(){try{const raw=await navigator.clipboard.readText();applyPairingLink(raw)}catch(e){toast(e.message||'Clipboard access was blocked','error')}}
 function stopQrScanner(){if(qrScanTimer){clearInterval(qrScanTimer);qrScanTimer=null}if(qrStream){qrStream.getTracks().forEach(t=>t.stop());qrStream=null}$('#qrCamera').srcObject=null;$('#qrScannerModal').classList.add('hidden')}
 async function startQrScanner(){
@@ -63,8 +66,25 @@ function renderSessions(){
     return `<article class="session-card ${isOwner?'control-owner':''}"><div class="session-card-top"><div class="participant-avatar" style="--cursor:${escapeHtml(s.cursorColor||'#6C7CFF')}">${escapeHtml((s.name||'R')[0].toUpperCase())}</div><div class="participant-title"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(s.clientType||'browser')} · ${escapeHtml(s.remoteAddress)}</span></div><span class="mode-badge ${isOwner?'control':'pointer'}">${isOwner?'Control owner':'Guide pointer'}</span></div><div class="cursor-preview"><div class="cursor-shape ${isOwner?'halo':''}" style="--cursor:${escapeHtml(s.cursorColor||'#6C7CFF')}"></div><div><strong>${cursorTitle}</strong><small>${cursorCopy}</small></div></div><div class="session-meta"><span><small>Connected</small>${new Date(s.connectedAt).toLocaleTimeString()}</span><span><small>Last activity</small>${relativeTime(s.lastActivity)}</span><span><small>Quality</small>${escapeHtml(s.quality||'balanced')}</span></div><button class="danger-button wide" data-disconnect="${escapeHtml(s.id)}">Disconnect participant</button></article>`;
   }).join('');
 }
-function renderRecents(){const items=getRecents(),strip=$('#recentConnections'),list=$('#recentConnectionList');if(strip){strip.innerHTML=items.length?items.slice(0,4).map(x=>`<button class="recent-chip" data-recent="${escapeHtml(x.address)}"><span class="recent-dot"></span><span>${escapeHtml(x.address)}</span></button>`).join(''):'<span class="recent-empty">Recent computers will appear here.</span>'}
-if(list){list.innerHTML=items.length?items.map(x=>`<button class="recent-row" data-recent="${escapeHtml(x.address)}" data-name="${escapeHtml(x.name)}" data-quality="${escapeHtml(x.quality)}"><span class="recent-device">↗</span><span><strong>${escapeHtml(x.address)}</strong><small>${escapeHtml(x.name)} · ${relativeTime(x.lastUsed)}</small></span><span class="recent-open">Open →</span></button>`).join(''):'<div class="empty-state"><span>↗</span><strong>No recent computers</strong><p>Your successful launch history stays only in this browser profile.</p></div>'}}
+function renderRecents(){
+  const items=getRecents().map(x=>({...x,target:x.target||x.address||''}));
+  const strip=$('#recentConnections'),list=$('#recentConnectionList');
+  if(strip){
+    strip.innerHTML=items.length?items.slice(0,4).map(x=>{
+      const id=x.deviceId||deviceIdFromTarget(x.target);
+      return `<button class="recent-chip" data-recent="${escapeHtml(x.target)}"><span class="recent-dot ${id?'presence-dot':''}" ${id?`data-presence-id="${escapeHtml(id)}"`:''}></span><span>${escapeHtml(id?formatDeviceId(id):x.target)}</span></button>`;
+    }).join(''):'<span class="recent-empty">Saved computers will appear here.</span>';
+  }
+  if(list){
+    list.innerHTML=items.length?items.map(x=>{
+      const id=x.deviceId||deviceIdFromTarget(x.target);
+      const presence=id?`<span class="presence-label" data-presence-label="${escapeHtml(id)}">checking…</span>`:'direct LAN';
+      return `<button class="recent-row" data-recent="${escapeHtml(x.target)}" data-name="${escapeHtml(x.name)}" data-quality="${escapeHtml(x.quality)}"><span class="recent-device">${id?'#':'↗'}</span><span><strong>${escapeHtml(id?formatDeviceId(id):x.target)}</strong><small>${escapeHtml(x.name)} · ${relativeTime(x.lastUsed)} · ${presence}</small></span><span class="recent-open">Open →</span></button>`;
+    }).join(''):'<div class="empty-state"><span>↗</span><strong>No saved computers</strong><p>Device IDs and direct addresses you connect to are stored only in this browser profile.</p></div>';
+  }
+  document.querySelectorAll('[data-recent]').forEach(el=>{el.onclick=()=>{$('#connectAddress').value=el.dataset.recent||'';if(el.dataset.name)$('#connectName').value=el.dataset.name;if(el.dataset.quality)$('#connectQuality').value=el.dataset.quality;page('connect')}});
+}
+async function refreshRecentPresence(){const ids=[...new Set(getRecents().map(x=>x.deviceId||deviceIdFromTarget(x.target||x.address)).filter(Boolean))];await Promise.all(ids.map(async id=>{let online=false,name='';try{const p=await api('/api/host/presence?id='+encodeURIComponent(id));online=!!p.online;name=p.name||''}catch{}$$(`[data-presence-id="${id}"]`).forEach(el=>{el.classList.toggle('online',online);el.classList.toggle('offline',!online)});$$(`[data-presence-label="${id}"]`).forEach(el=>{el.textContent=online?`online${name?' · '+name:''}`:'offline';el.classList.toggle('online',online);el.classList.toggle('offline',!online)})}))}
 function applyHostAppearance(p={}){
   document.documentElement.dataset.theme=p.theme||'midnight';
   document.documentElement.dataset.accent=p.accent||'violet';
@@ -79,9 +99,9 @@ function renderPreferences(){
   const width=$('#captureMaxWidth'),fps=$('#captureFpsSetting'),quality=$('#jpegQuality');
   if(width&&!width.matches(':active'))width.value=p.captureMaxWidth||1920;if(fps&&!fps.matches(':active'))fps.value=p.captureFps||10;if(quality&&!quality.matches(':active'))quality.value=p.jpegQuality||78;
   $('#captureWidthValue').textContent=`${width?.value||p.captureMaxWidth||1920} px`;$('#captureFpsValue').textContent=`${fps?.value||p.captureFps||10} FPS`;$('#jpegQualityValue').textContent=`${quality?.value||p.jpegQuality||78}%`;
-  if($('#showControlHalo'))$('#showControlHalo').checked=!!p.showControlHalo;if($('#hostTheme'))$('#hostTheme').value=p.theme||'midnight';if($('#hostAccent'))$('#hostAccent').value=p.accent||'violet';
+  if($('#showControlHalo'))$('#showControlHalo').checked=!!p.showControlHalo;if($('#hostTheme'))$('#hostTheme').value=p.theme||'midnight';if($('#hostAccent'))$('#hostAccent').value=p.accent||'violet';if($('#relayEnabled'))$('#relayEnabled').checked=!!p.relayEnabled;if($('#relayUrl'))$('#relayUrl').value=p.relayUrl||'';const relay=state.relay||{};if($('#relayStatusBadge')){$('#relayStatusBadge').textContent=relay.connected?'Online':(p.relayEnabled?'Offline':'Disabled');$('#relayStatusBadge').className=`soft-badge ${relay.connected?'live':p.relayEnabled?'warning':''}`;}if($('#relayStatusDetail'))$('#relayStatusDetail').innerHTML=`<div class="network-address-row selected"><span><strong>${escapeHtml(relay.url||p.relayUrl||'Not configured')}</strong><small>${relay.connected?'Registered as '+formatDeviceId(state.deviceId):(relay.lastError||'Device ID relay is disabled')}</small></span><i>${relay.connected?'Connected':'—'}</i></div>`;
 }
-function preferencePayload(){return {preferredIp:$('#preferredIp')?.value||'',captureMaxWidth:Number($('#captureMaxWidth')?.value||1920),captureFps:Number($('#captureFpsSetting')?.value||10),jpegQuality:Number($('#jpegQuality')?.value||78),showControlHalo:!!$('#showControlHalo')?.checked,theme:$('#hostTheme')?.value||'midnight',accent:$('#hostAccent')?.value||'violet'}}
+function preferencePayload(){return {preferredIp:$('#preferredIp')?.value||'',captureMaxWidth:Number($('#captureMaxWidth')?.value||1920),captureFps:Number($('#captureFpsSetting')?.value||10),jpegQuality:Number($('#jpegQuality')?.value||78),showControlHalo:!!$('#showControlHalo')?.checked,theme:$('#hostTheme')?.value||'midnight',accent:$('#hostAccent')?.value||'violet',relayEnabled:!!$('#relayEnabled')?.checked,relayUrl:$('#relayUrl')?.value.trim()||''}}
 async function savePreferences(message='Preferences saved'){try{state=await api('/api/host/preferences',{method:'POST',body:JSON.stringify(preferencePayload())});render();toast(message,'success')}catch(e){toast(e.message,'error')}}
 function pinCountdown(value){if(!value)return '—';const seconds=Math.max(0,Math.floor((new Date(value).getTime()-Date.now())/1000));if(seconds<=0)return 'rotating…';const m=Math.floor(seconds/60),sec=String(seconds%60).padStart(2,'0');return `${m}:${sec} remaining`}
 function render(){if(!state)return;const active=state.active,sessions=state.sessions||[];
@@ -92,7 +112,7 @@ function render(){if(!state)return;const active=state.active,sessions=state.sess
   $('#homeReceiveToggle').textContent=active?'Stop receiving':'Start receiving';$('#homeReceiveToggle').className=`${active?'danger-button':'secondary-button'} wide`;
   $('#receiveToggle').textContent=active?'Stop receiving':'Start receiving';$('#receiveToggle').className=active?'danger-button':'primary-button';
   $('#receiveStateText').textContent=active?'Ready for connection':'Paused';$('#receiveStateDetail').textContent=active?'Share the address and one-time PIN. Every request still needs approval.':'Start receiving to create fresh connection credentials.';$('#receivePulse').classList.toggle('live',active);
-  $('#address').value=state.directAddress;$('#pin').value=state.pin;$('#deviceId').value=state.deviceId;const selected=(state.networkAddresses||[]).find(x=>x.ip===state.selectedIp);$('#selectedAdapter').textContent=selected?`${selected.interface}${selected.primary?' · routed':''}${selected.virtual?' · virtual':''}`:'automatic';$('#alternateAddresses').innerHTML=(state.networkAddresses||[]).filter(x=>x.ip!==state.selectedIp).map(x=>`<button type="button" class="alternate-address" data-alt-ip="${escapeHtml(x.ip)}">${escapeHtml(x.ip)} · ${escapeHtml(x.interface)}</button>`).join('');$('#receivedDirectory').textContent=state.receivedDirectory||'—';$('#pinExpiry').textContent=pinCountdown(state.pinExpiresAt);const build=state.build||{};$('#buildChannel').textContent=build.codeSigned?'Trusted signed release':'Unsigned evaluation';$('#buildVersion').textContent=state.version||'1.1.0';$('#settingsBuildChannel').textContent=build.channel||'unknown';$('#settingsBuildCommit').textContent=(build.commit||'development').slice(0,16);$('#signatureBadge').textContent=build.codeSigned?'Signed':'Unsigned';$('#signatureBadge').className=`soft-badge ${build.codeSigned?'live':'warning'}`;
+  $('#address').value=state.directAddress;$('#pin').value=state.pin;$('#deviceId').value=state.formattedDeviceId||formatDeviceId(state.deviceId);const selected=(state.networkAddresses||[]).find(x=>x.ip===state.selectedIp);$('#selectedAdapter').textContent=selected?`${selected.interface}${selected.primary?' · routed':''}${selected.virtual?' · virtual':''}`:'automatic';$('#alternateAddresses').innerHTML=(state.networkAddresses||[]).filter(x=>x.ip!==state.selectedIp).map(x=>`<button type="button" class="alternate-address" data-alt-ip="${escapeHtml(x.ip)}">${escapeHtml(x.ip)} · ${escapeHtml(x.interface)}</button>`).join('');$('#receivedDirectory').textContent=state.receivedDirectory||'—';$('#pinExpiry').textContent=pinCountdown(state.pinExpiresAt);const build=state.build||{};$('#buildChannel').textContent=build.codeSigned?'Trusted signed release':'Unsigned evaluation';$('#buildVersion').textContent=state.version||'1.2.0';$('#settingsBuildChannel').textContent=build.channel||'unknown';$('#settingsBuildCommit').textContent=(build.commit||'development').slice(0,16);$('#signatureBadge').textContent=build.codeSigned?'Signed':'Unsigned';$('#signatureBadge').className=`soft-badge ${build.codeSigned?'live':'warning'}`;
   const qr=$('#pairingQr'),placeholder=$('#qrPlaceholder'),badge=$('#pairingBadge');badge.textContent=active?'Ready to scan':'Paused';badge.className=`soft-badge ${active?'live':''}`;qr.classList.toggle('visible',active);placeholder.classList.toggle('hidden',active);$('#copyPairLink').disabled=!active;$('#downloadPairQr').disabled=!active;if(active&&state.pairURI&&state.pairURI!==lastPairURI){lastPairURI=state.pairURI;qr.src=`/api/host/pair-qr.svg?pin=${encodeURIComponent(state.pin)}&t=${Date.now()}`}if(!active){lastPairURI='';qr.removeAttribute('src')}
   $('#permissionPage').innerHTML=permissionRows(state.permissions);$('#receivePermissionSummary').innerHTML=capabilityRows(state.permissions);bindPermissions();
   $('#diagFps').textContent=state.captureFps;$('#diagMs').textContent=state.captureMs;$('#diagSeq').textContent=Number(state.frameSequence||0).toLocaleString();$('#diagUptime').textContent=`${Math.floor(state.uptimeSeconds/60)}m`;renderPreferences();
@@ -100,13 +120,13 @@ function render(){if(!state)return;const active=state.active,sessions=state.sess
 }
 async function refresh(){try{state=await api('/api/host/status');render()}catch(e){$('#engineState').textContent='Engine unavailable';toast('Background engine unavailable','error')}}
 async function toggleReceiving(){if(busy)return;busy=true;try{state=await api(state?.active?'/api/host/stop':'/api/host/start',{method:'POST'});render();toast(state.active?'Receiving started':'Receiving stopped',state.active?'success':'info')}catch(e){toast(e.message,'error')}finally{busy=false}}
-async function launchController(address,name='Windows desktop',quality='balanced',pin=''){const normalized=normalizeAddress(address);if(!normalized){toast('Enter the remote device address','error');return false}try{await api('/api/host/open-controller',{method:'POST',body:JSON.stringify({address:normalized,name,quality,pin:String(pin||'').trim()})});saveRecent(normalized,name,quality);toast('Controller opened','success');return true}catch(e){toast(e.message,'error');return false}}
+async function launchController(address,name='Windows desktop',quality='balanced',pin='',relayUrl=''){const normalized=normalizeTarget(address);if(!normalized){toast('Enter the remote device address','error');return false}try{await api('/api/host/open-controller',{method:'POST',body:JSON.stringify({address:normalized,name,quality,pin:String(pin||'').trim(),relayUrl:relayUrl||''})});saveRecent(normalized,name,quality);toast('Controller opened','success');return true}catch(e){toast(e.message,'error');return false}}
 function bindGo(){$$('[data-go]').forEach(el=>el.onclick=()=>page(el.dataset.go))}
 
 $$('.nav-item').forEach(b=>b.onclick=()=>page(b.dataset.page));bindGo();
 $('#homeReceiveToggle').onclick=toggleReceiving;$('#receiveToggle').onclick=toggleReceiving;
 $('#homeConnectBtn').onclick=()=>launchController($('#homeRemoteAddress').value);
-$('#launchControllerBtn').onclick=async()=>{const button=$('#launchControllerBtn');button.disabled=true;$('#connectMessage').textContent='Opening a dedicated controller window…';const ok=await launchController($('#connectAddress').value,$('#connectName').value.trim()||'Windows desktop',$('#connectQuality').value,$('#connectPin').value);$('#connectMessage').textContent=ok?'Controller window opened. Enter the remote PIN there.':'';button.disabled=false};
+$('#launchControllerBtn').onclick=async()=>{const button=$('#launchControllerBtn');button.disabled=true;$('#connectMessage').textContent='Opening a dedicated controller window…';const ok=await launchController($('#connectAddress').value,$('#connectName').value.trim()||'Windows desktop',$('#connectQuality').value,$('#connectPin').value,pairRelayOverride);pairRelayOverride='';$('#connectMessage').textContent=ok?'Controller window opened. Enter the remote PIN there.':'';button.disabled=false};
 $('#pasteHomeAddress').onclick=()=>pasteInto($('#homeRemoteAddress'));$('#pasteConnectAddress').onclick=()=>pasteInto($('#connectAddress'));
 $('#scanConnectQr').onclick=startQrScanner;$('#pastePairLink').onclick=pastePairingLink;$('#clearConnectPin').onclick=()=>{$('#connectPin').value='';$('#connectPin').focus()};$('#closeQrScanner').onclick=stopQrScanner;$('#cancelQrScanner').onclick=stopQrScanner;$('#switchQrCamera').onclick=()=>{qrFacing=qrFacing==='environment'?'user':'environment';startQrScanner()};$('#qrScannerModal').onclick=e=>{if(e.target.id==='qrScannerModal')stopQrScanner()};
 $('#clearRecents').onclick=()=>{clearRecents();toast('Recent computers cleared')};
@@ -121,7 +141,7 @@ const updatePreferenceLabels=()=>{$('#captureWidthValue').textContent=`${$('#cap
 $('#preferredIp')?.addEventListener('change',()=>savePreferences('Network adapter preference saved'));
 $('#savePerformance')?.addEventListener('click',()=>savePreferences('Capture preferences saved'));
 $('#showControlHalo')?.addEventListener('change',()=>savePreferences('Cursor-overlay preference saved'));
-$('#saveAppearance')?.addEventListener('click',()=>savePreferences('Appearance applied'));
+$('#saveAppearance')?.addEventListener('click',()=>savePreferences('Appearance applied'));$('#saveRelay')?.addEventListener('click',()=>savePreferences('Relay settings saved'));
 $('#hostTheme')?.addEventListener('change',()=>applyHostAppearance({theme:$('#hostTheme').value,accent:$('#hostAccent').value}));
 $('#hostAccent')?.addEventListener('change',()=>applyHostAppearance({theme:$('#hostTheme').value,accent:$('#hostAccent').value}));
 
@@ -129,4 +149,4 @@ const palette=$('#commandPalette'),commandInput=$('#commandAddress');function op
 $('#commandBtn').onclick=openPalette;palette.onclick=e=>{if(e.target===palette)closePalette()};commandInput.onkeydown=e=>{if(e.key==='Enter'){launchController(commandInput.value);closePalette()}if(e.key==='Escape')closePalette()};
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette()}else if(e.key==='Escape')closePalette()});
 
-renderRecents();refresh();setInterval(refresh,1200);
+renderRecents();refresh();refreshRecentPresence();setInterval(refresh,1200);setInterval(refreshRecentPresence,8000);

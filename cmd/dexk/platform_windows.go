@@ -61,6 +61,7 @@ const (
 	WS_POPUP               = 0x80000000
 	SW_SHOWNOACTIVATE      = 4
 	LWA_COLORKEY           = 0x00000001
+	WDA_EXCLUDEFROMCAPTURE = 0x00000011
 	WM_PAINT               = 0x000F
 	WM_TIMER               = 0x0113
 	WM_ERASEBKGND          = 0x0014
@@ -170,6 +171,7 @@ var (
 	pDefWindowProcW             = user32.NewProc("DefWindowProcW")
 	pShowWindow                 = user32.NewProc("ShowWindow")
 	pSetLayeredWindowAttributes = user32.NewProc("SetLayeredWindowAttributes")
+	pSetWindowDisplayAffinity   = user32.NewProc("SetWindowDisplayAffinity")
 	pSetTimer                   = user32.NewProc("SetTimer")
 	pGetMessageW                = user32.NewProc("GetMessageW")
 	pTranslateMessage           = user32.NewProc("TranslateMessage")
@@ -319,9 +321,9 @@ func (c *ScreenCapturer) CaptureJPEG(quality int, previousHash uint64, force boo
 	var r uintptr
 	if c.ow != c.sw || c.oh != c.sh {
 		pSetStretchBltMode.Call(c.memDC, 4)
-		r, _, _ = pStretchBlt.Call(c.memDC, 0, 0, uintptr(c.ow), uintptr(c.oh), screenDC, 0, 0, uintptr(c.sw), uintptr(c.sh), SRCCOPY|CAPTUREBLT)
+		r, _, _ = pStretchBlt.Call(c.memDC, 0, 0, uintptr(c.ow), uintptr(c.oh), screenDC, 0, 0, uintptr(c.sw), uintptr(c.sh), SRCCOPY)
 	} else {
-		r, _, _ = pBitBlt.Call(c.memDC, 0, 0, uintptr(c.ow), uintptr(c.oh), screenDC, 0, 0, SRCCOPY|CAPTUREBLT)
+		r, _, _ = pBitBlt.Call(c.memDC, 0, 0, uintptr(c.ow), uintptr(c.oh), screenDC, 0, 0, SRCCOPY)
 	}
 	if r == 0 {
 		return nil, 0, 0, 0, false, errors.New("screen copy failed")
@@ -706,7 +708,7 @@ func runCursorOverlay() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	instance, _, _ := pGetModuleHandleW.Call(0)
-	className, _ := syscall.UTF16PtrFromString("TexiolDexkCursorOverlayV1")
+	className, _ := syscall.UTF16PtrFromString("TexiolDexkCursorOverlayV2")
 	overlayWndProc = syscall.NewCallback(cursorOverlayProc)
 	bg, _, _ := pCreateSolidBrush.Call(overlayKeyColor)
 	wc := WNDCLASSEXW{
@@ -731,9 +733,13 @@ func runCursorOverlay() {
 		return
 	}
 	pSetLayeredWindowAttributes.Call(hwnd, overlayKeyColor, 255, LWA_COLORKEY)
+	// Keep collaboration pointers out of the captured desktop. Without this,
+	// CAPTUREBLT/layered-window capture can recursively capture the overlay and
+	// make the pointer appear to blink or duplicate in the remote viewer.
+	pSetWindowDisplayAffinity.Call(hwnd, WDA_EXCLUDEFROMCAPTURE)
 	pSetWindowPos.Call(hwnd, ^uintptr(0), 0, 0, uintptr(screenWidth()), uintptr(screenHeight()), 0x0010|0x0040|0x0001|0x0002)
 	pShowWindow.Call(hwnd, SW_SHOWNOACTIVATE)
-	pSetTimer.Call(hwnd, 1, 50, 0)
+	pSetTimer.Call(hwnd, 1, 33, 0)
 	var msg MSG
 	for {
 		r, _, _ := pGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
@@ -756,7 +762,7 @@ func cursorVisualSignature(items []CursorVisual) string {
 func overlayNeedsAnimation(items []CursorVisual) bool {
 	now := time.Now().UnixMilli()
 	for _, c := range items {
-		if c.Pulse > 0 && now-c.Pulse >= 0 && now-c.Pulse < 650 {
+		if c.Pulse > 0 && now-c.Pulse >= 0 && now-c.Pulse < 480 {
 			return true
 		}
 	}
@@ -837,7 +843,7 @@ func drawOverlayCursor(hdc uintptr, c CursorVisual) {
 	}
 	if c.Pulse > 0 {
 		age := time.Now().UnixMilli() - c.Pulse
-		if age >= 0 && age < 650 {
+		if age >= 0 && age < 480 {
 			r := int32(14 + age/25)
 			pEllipse.Call(hdc, uintptr(x-r), uintptr(y-r), uintptr(x+r), uintptr(y+r))
 		}

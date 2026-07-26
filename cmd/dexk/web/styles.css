@@ -124,3 +124,11 @@
 .floating-touchpad{transform:scale(var(--floating-pad-scale));transform-origin:top left;opacity:var(--floating-pad-opacity);will-change:left,top,transform;touch-action:none}.floating-pad-head{cursor:grab}.floating-pad-head:active{cursor:grabbing}.floating-pad-surface,.virtual-trackpad{touch-action:none;overscroll-behavior:none}
 .preference-modal{z-index:180}.preference-modal-card{width:min(920px,calc(100vw - 24px));max-height:min(88vh,780px);overflow:auto}.remote-modal-title{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:18px}.remote-modal-title h3{margin:5px 0 4px}.remote-modal-title p{margin:0;color:#94a3b8}.remote-preference-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.remote-preference-section{border:1px solid #263654;border-radius:16px;background:#0a1527;padding:17px;display:grid;gap:13px}.remote-preference-section h4{margin:0;color:#f8fbff}.remote-preference-section label{display:grid;gap:7px;color:#c5d0e1;font-size:13px}.remote-preference-section label>span{display:flex;justify-content:space-between}.remote-preference-section select{background:#0e1b30;color:#f7faff;border:1px solid #304462;border-radius:10px;padding:10px}.remote-preference-section input[type=range]{width:100%;accent-color:var(--remote-accent)}.remote-check{grid-template-columns:auto 1fr!important;align-items:center}.remote-check input{accent-color:var(--remote-accent)}
 @media(max-width:760px){.preference-fields.two-column,.remote-preference-grid{grid-template-columns:1fr}.preference-layout{grid-template-columns:1fr}.preference-modal-card{max-height:92dvh}.floating-touchpad{max-width:min(44vw,270px)}.screen-canvas{backface-visibility:hidden}}
+
+/* v1.2 device presence and image-fit corrections */
+.presence-dot{background:#64748b!important;box-shadow:0 0 0 4px rgba(100,116,139,.12)}
+.presence-dot.online{background:#36d399!important;box-shadow:0 0 0 4px rgba(54,211,153,.12)}
+.presence-dot.offline{background:#f87171!important;box-shadow:0 0 0 4px rgba(248,113,113,.12)}
+.presence-label.online{color:#36d399}.presence-label.offline{color:#f87171}
+.brand-logo,.remote-logo,.hero-brand-orbit img,.qr-shell img{object-fit:contain;object-position:center}
+.remote-logo{display:block;flex:0 0 auto}

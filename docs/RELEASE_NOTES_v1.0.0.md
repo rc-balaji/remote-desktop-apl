@@ -1,4 +1,4 @@
-# Texiol's Dexk v1.1.0 release notes
+# Texiol's Dexk v1.0.0 release notes
 
 ## Brand and experience
 

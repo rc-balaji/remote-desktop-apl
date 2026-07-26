@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -23,11 +22,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/texiol/dexk/internal/deviceid"
 )
 
 const (
 	appName       = "Texiol's Dexk"
-	appVersion    = "1.1.0"
+	appVersion    = "1.2.0"
 	hostUIPort    = 45910
 	remotePort    = 45911
 	maxUploadSize = 100 << 20
@@ -36,10 +37,11 @@ const (
 )
 
 var (
-	buildCommit  = "development"
-	buildTime    = "unknown"
-	buildChannel = "unsigned-evaluation"
-	buildSigned  = "false"
+	buildCommit     = "development"
+	buildTime       = "unknown"
+	buildChannel    = "unsigned-evaluation"
+	buildSigned     = "false"
+	defaultRelayURL = "https://relay.dexk.example"
 )
 
 //go:embed web/*
@@ -53,25 +55,26 @@ type PermissionSet struct {
 }
 
 type Session struct {
-	Token         string    `json:"-"`
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	RemoteAddr    string    `json:"remoteAddress"`
-	ConnectedAt   time.Time `json:"connectedAt"`
-	LastActivity  time.Time `json:"lastActivity"`
-	Quality       string    `json:"quality"`
-	ClientType    string    `json:"clientType"`
-	Mode          string    `json:"mode"`
-	CursorX       float64   `json:"cursorX"`
-	CursorY       float64   `json:"cursorY"`
-	CursorColor   string    `json:"cursorColor"`
-	CursorVisible bool      `json:"cursorVisible"`
-	CursorPulse   int64     `json:"cursorPulse"`
-	LastCursorAt  time.Time `json:"lastCursorAt"`
-	ExpiresAt     time.Time `json:"expiresAt"`
-	InputWindow   time.Time `json:"-"`
-	InputCount    int       `json:"-"`
-	ControlOwner  bool      `json:"controlOwner"`
+	Token          string    `json:"-"`
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	RemoteAddr     string    `json:"remoteAddress"`
+	ConnectedAt    time.Time `json:"connectedAt"`
+	LastActivity   time.Time `json:"lastActivity"`
+	Quality        string    `json:"quality"`
+	ClientType     string    `json:"clientType"`
+	Mode           string    `json:"mode"`
+	CursorX        float64   `json:"cursorX"`
+	CursorY        float64   `json:"cursorY"`
+	CursorColor    string    `json:"cursorColor"`
+	CursorVisible  bool      `json:"cursorVisible"`
+	CursorPulse    int64     `json:"cursorPulse"`
+	LastCursorAt   time.Time `json:"lastCursorAt"`
+	ExpiresAt      time.Time `json:"expiresAt"`
+	InputWindow    time.Time `json:"-"`
+	InputCount     int       `json:"-"`
+	ControlOwner   bool      `json:"controlOwner"`
+	RelaySessionID string    `json:"relaySessionId,omitempty"`
 }
 
 type CursorVisual struct {
@@ -164,16 +167,20 @@ type App struct {
 	startedAt         time.Time
 	shutdown          chan struct{}
 	shutdownOnce      sync.Once
+	identity          *deviceid.Identity
+	relayHTTP         *http.Client
+	relayStatus       RelayStatus
 }
 
 func NewApp() *App {
-	host, _ := os.Hostname()
-	sum := sha256.Sum256([]byte(host + "|TexiolDexk"))
-	n := uint64(0)
-	for _, b := range sum[:8] {
-		n = n<<8 | uint64(b)
+	identity, identityErr := deviceid.LoadOrCreate(filepath.Join(appDataDirectory(), "device_identity.json"))
+	if identityErr != nil {
+		log.Printf("device identity: %v", identityErr)
 	}
-	id := fmt.Sprintf("%09d", n%1_000_000_000)
+	id := "000000000000"
+	if identity != nil {
+		id = identity.DeviceID
+	}
 	a := &App{
 		pin:         newPIN(),
 		pinExpires:  time.Now().Add(pinLifetime),
@@ -186,8 +193,13 @@ func NewApp() *App {
 		frameHub:    NewFrameHub(),
 		startedAt:   time.Now(),
 		shutdown:    make(chan struct{}),
+		identity:    identity,
+		relayHTTP:   &http.Client{Timeout: 35 * time.Second},
 	}
 	a.addLog("info", "Secure engine started. Receiving is paused; control, clipboard, and files default to OFF.")
+	if identityErr != nil {
+		a.addLog("error", "Persistent device identity could not be loaded: "+identityErr.Error())
+	}
 	return a
 }
 
@@ -253,7 +265,6 @@ func (a *App) controlOwnerInfoLocked() map[string]any {
 	if s := a.sessions[a.controlOwnerToken]; s != nil {
 		return map[string]any{"active": true, "sessionId": s.ID, "name": s.Name}
 	}
-	a.controlOwnerToken = ""
 	return map[string]any{"active": false}
 }
 
@@ -276,10 +287,6 @@ func (a *App) updateCursor(sessionToken string, e InputEvent) *Session {
 		s.CursorY = clamp01(s.CursorY + float64(e.DY)/float64(maxInt(1, screenHeight())))
 	case "pulse":
 		s.CursorPulse = time.Now().UnixMilli()
-	case "button":
-		if e.Down {
-			s.CursorPulse = time.Now().UnixMilli()
-		}
 	}
 	copySession := *s
 	return &copySession
@@ -307,6 +314,22 @@ func minInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+func isAllowedRelayURL(raw string) bool {
+	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
+	if raw == "" {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if u.Scheme == "https" {
+		return true
+	}
+	host := u.Hostname()
+	return u.Scheme == "http" && (host == "127.0.0.1" || host == "localhost" || host == "::1")
 }
 
 func normalizeRemoteAddress(raw string) (string, error) {
@@ -501,12 +524,19 @@ func (a *App) statusPayload() map[string]any {
 	addresses := networkAddresses()
 	ip := selectLocalIPv4(prefs.PreferredIP, addresses)
 	directAddress := fmt.Sprintf("http://%s:%d", ip, remotePort)
-	pairURI := fmt.Sprintf("dexk://pair?v=1&a=%s&p=%s&e=%d&d=%s&target=windows", url.QueryEscape(directAddress), url.QueryEscape(pin), pinExpires.Unix(), url.QueryEscape(a.deviceID))
+	relay := a.relayStatusSnapshot()
+	relayPairURL := ""
+	pairMode := "direct"
+	if relay.Connected {
+		relayPairURL = relay.URL
+		pairMode = "relay"
+	}
+	pairURI := fmt.Sprintf("dexk://pair?v=2&mode=%s&id=%s&r=%s&a=%s&p=%s&e=%d&target=windows", url.QueryEscape(pairMode), url.QueryEscape(a.deviceID), url.QueryEscape(relayPairURL), url.QueryEscape(directAddress), url.QueryEscape(pin), pinExpires.Unix())
 	return map[string]any{
 		"appName": appName, "version": appVersion, "active": active,
-		"deviceId": a.deviceID, "pin": pin, "pinExpiresAt": pinExpires,
+		"deviceId": a.deviceID, "formattedDeviceId": deviceid.Format(a.deviceID), "pin": pin, "pinExpiresAt": pinExpires,
 		"directAddress": directAddress, "pairURI": pairURI,
-		"selectedIp": ip, "networkAddresses": addresses, "preferences": prefs,
+		"selectedIp": ip, "networkAddresses": addresses, "preferences": prefs, "relay": relay,
 		"permissions": perms, "sessions": sessions, "logs": logs, "controlOwner": controlOwner,
 		"captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load(),
 		"frameSequence": a.frameSeq.Load(), "droppedFrames": a.dropped.Load(),
@@ -655,9 +685,15 @@ func (a *App) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 
 func (a *App) hostMux() http.Handler {
 	mux := http.NewServeMux()
-	sub, _ := fs.Sub(webFiles, "web")
+	sub, _ := fs.Sub(webFiles, "web/assets")
 	files := http.FileServer(http.FS(sub))
 	mux.Handle("/assets/", http.StripPrefix("/assets/", files))
+	mux.HandleFunc("/styles.css", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		serveEmbedded(w, "web/styles.css", "text/css; charset=utf-8")
+	}))
+	mux.HandleFunc("/host.js", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
+		serveEmbedded(w, "web/host.js", "text/javascript; charset=utf-8")
+	}))
 	mux.HandleFunc("/host", loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
 		a.setAdminCookie(w)
 		serveEmbedded(w, "web/host.html", "text/html; charset=utf-8")
@@ -807,25 +843,69 @@ func (a *App) hostMux() http.Handler {
 		a.mu.Unlock()
 		jsonResponse(w, 200, map[string]any{"ok": true})
 	}))
+	mux.HandleFunc("/api/host/presence", a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
+		id := deviceid.Normalize(r.URL.Query().Get("id"))
+		if !deviceid.Validate(id) {
+			http.Error(w, "invalid device ID", 400)
+			return
+		}
+		a.mu.RLock()
+		relayURL := strings.TrimRight(a.preferences.RelayURL, "/")
+		a.mu.RUnlock()
+		if relayURL == "" {
+			http.Error(w, "relay is not configured", 409)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, relayURL+"/v1/presence/"+id, nil)
+		resp, err := a.relayHTTP.Do(req)
+		if err != nil {
+			http.Error(w, err.Error(), 502)
+			return
+		}
+		defer resp.Body.Close()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<20))
+	}))
 	mux.HandleFunc("/api/host/open-controller", a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method", 405)
 			return
 		}
 		var req struct {
-			Address string `json:"address"`
-			Name    string `json:"name"`
-			Quality string `json:"quality"`
-			PIN     string `json:"pin"`
+			Address  string `json:"address"`
+			Name     string `json:"name"`
+			Quality  string `json:"quality"`
+			PIN      string `json:"pin"`
+			RelayURL string `json:"relayUrl,omitempty"`
 		}
 		if err := decodeJSON(r, &req); err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		address, err := normalizeRemoteAddress(req.Address)
-		if err != nil {
-			http.Error(w, err.Error(), 400)
-			return
+		rawTarget := strings.TrimSpace(req.Address)
+		var address string
+		if id := deviceid.Normalize(rawTarget); deviceid.Validate(id) && len(id) == 12 {
+			a.mu.RLock()
+			relayURL := strings.TrimRight(a.preferences.RelayURL, "/")
+			a.mu.RUnlock()
+			if strings.TrimSpace(req.RelayURL) != "" {
+				relayURL = strings.TrimRight(strings.TrimSpace(req.RelayURL), "/")
+			}
+			if !isAllowedRelayURL(relayURL) {
+				http.Error(w, "configure a valid HTTPS Dexk Relay URL to connect by Device ID", 409)
+				return
+			}
+			address = relayURL + "/connect/" + id
+		} else {
+			var err error
+			address, err = normalizeRemoteAddress(rawTarget)
+			if err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
 		}
 		if strings.TrimSpace(req.Name) == "" {
 			req.Name = "Windows desktop"
@@ -890,9 +970,15 @@ func serveEmbedded(w http.ResponseWriter, name, contentType string) {
 
 func (a *App) remoteMux() http.Handler {
 	mux := http.NewServeMux()
-	sub, _ := fs.Sub(webFiles, "web")
+	sub, _ := fs.Sub(webFiles, "web/assets")
 	files := http.FileServer(http.FS(sub))
 	mux.Handle("/assets/", http.StripPrefix("/assets/", files))
+	mux.HandleFunc("/styles.css", func(w http.ResponseWriter, r *http.Request) {
+		serveEmbedded(w, "web/styles.css", "text/css; charset=utf-8")
+	})
+	mux.HandleFunc("/remote.js", func(w http.ResponseWriter, r *http.Request) {
+		serveEmbedded(w, "web/remote.js", "text/javascript; charset=utf-8")
+	})
 	mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, r *http.Request) {
 		serveEmbedded(w, "web/manifest.json", "application/manifest+json")
 	})
@@ -1327,6 +1413,7 @@ func main() {
 	}
 	app.startCaptureLoop()
 	app.startSessionCleaner()
+	app.startRelayLoop()
 	localServer := &http.Server{Handler: app.hostMux(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 64 << 10}
 	remoteServer := &http.Server{Handler: app.remoteMux(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 64 << 10}
 	go func() {

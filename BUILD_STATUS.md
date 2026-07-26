@@ -1,21 +1,29 @@
-# Build Status — Texiol's Dexk v1.1.0
+# Build Status — Texiol's Dexk v1.2.0
 
-## Passed in this package
+## Verified in this environment
 
-- Go formatting, unit tests, race-safe state design review, and `go vet`.
-- Windows x64 cross-compilation to a real PE32+ GUI executable.
-- JavaScript syntax validation for the host and remote controllers.
-- Host/remote HTML ID validation with no duplicate or missing referenced IDs.
-- GitHub Actions YAML parsing and Android manifest XML parsing.
-- API smoke test for host status, preference persistence, receiving, session creation, and Guide Pointer isolation.
-- Unit tests for routed-IP preference, host preference normalisation, control lease release, and hidden control-owner overlay.
+- `gofmt`: passed
+- `go test ./...`: passed
+- `go test -race ./...`: passed
+- `go vet ./...`: passed
+- Device-ID, signed relay registration, relay session, cursor-mode and routed-IP tests: passed
+- Java source syntax parse: passed (Android SDK classes are unavailable locally)
+- Android XML parsing: passed
+- JavaScript syntax checks: passed
+- GitHub workflow YAML parsing: passed
+- Embedded CSS/JavaScript/logo/icon HTTP smoke tests: passed
+- Windows x64 cross-compilation: passed
+- Relay Linux AMD64/ARM64 and Windows x64 cross-compilation: passed
+- Relay `/healthz` executable smoke test: passed
 
-## Release file
+## Requires GitHub/physical-device validation
 
-- `dist/Texiol-Dexk-v1.1.0.exe`
-- SHA-256: `685d8e480af8d5b02c9629b8d5ab73b4c8e42f16bbe0da7ebf453993d1ec09cf`
-- Authenticode: not signed in this environment
+- Android release APK/AAB compilation, R8 processing and signature verification
+- Windows icon/version resource embedding through `go-winres`
+- Authenticode signing with Texiol's certificate
+- Two-Windows-device and Android-to-Windows soak tests
+- Production relay deployment behind HTTPS
 
-## Environment boundary
+## Local binary note
 
-The Android controller source is included, but an APK/AAB was not compiled locally because the Android SDK is unavailable here. The included GitHub workflow builds and signature-verifies the Android release. Physical Windows and Android soak testing remains required before commercial deployment.
+The included local EXE is a real unsigned Windows GUI executable. This Linux build environment could not download `go-winres`, so the GitHub Windows build is the authoritative artifact for embedded Explorer icon/version resources.

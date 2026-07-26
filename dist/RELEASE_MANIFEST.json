@@ -1,44 +1,43 @@
 {
   "product": "Texiol's Dexk",
-  "brand": "Texiol",
-  "version": "1.1.0",
-  "releaseStage": "engineering-release-candidate",
-  "supportedDirections": [
+  "version": "1.2.0",
+  "channel": "unsigned-evaluation",
+  "features": [
+    "persistent-public-key-device-id",
+    "self-hosted-https-relay",
+    "online-offline-presence",
+    "saved-computers",
+    "cursor-capture-exclusion",
+    "independent-guide-pointers",
+    "exclusive-control-lease",
     "windows-to-windows",
     "android-to-windows"
   ],
-  "cursorModel": {
-    "guidePointer": "independent overlay; no Windows input injection",
-    "control": "one exclusive lease of the single Windows system cursor; coloured arrow hidden by default"
-  },
-  "networkSelection": {
-    "automatic": "operating-system routed IPv4",
-    "manualOverride": true
-  },
-  "controllerPreferences": [
-    "pointer speed",
-    "pointer acceleration",
-    "vertical scroll speed and direction",
-    "horizontal scroll speed and direction",
-    "tap and long-press",
-    "floating-pad size and opacity",
-    "accent and density"
+  "builtFiles": [
+    {
+      "file": "Texiol-Dexk-v1.2.0.exe",
+      "sha256": "c12dff07586cc8b84a2cce14507a66016f4b9ff2cc06c8ee2b8d14c5d858eec4",
+      "bytes": 9784832
+    },
+    {
+      "file": "relay/Dexk-Relay-linux-amd64",
+      "sha256": "15bb36b64f34265965d0b49702b21b44514e165afeca975082cdac76354f3f2d",
+      "bytes": 8244381
+    },
+    {
+      "file": "relay/Dexk-Relay-linux-arm64",
+      "sha256": "6fb8665abc26115466a42b4332d1d75ea68025195f264452d02f8abd19d15bdf",
+      "bytes": 7995550
+    },
+    {
+      "file": "relay/Dexk-Relay-windows-amd64.exe",
+      "sha256": "fdf37dd5ddc4f20ffb0ce32c58cba51cf3b31f487665e13ffaca3014fd07f820",
+      "bytes": 8354304
+    }
   ],
-  "windows": {
-    "file": "Texiol-Dexk-v1.1.0.exe",
-    "sha256": "685d8e480af8d5b02c9629b8d5ab73b4c8e42f16bbe0da7ebf453993d1ec09cf",
-    "sizeBytes": 6243328,
-    "signed": false
-  },
-  "androidOutputs": [
-    "Texiol-Dexk-Mobile-v1.1.0.apk",
-    "Texiol-Dexk-Mobile-v1.1.0.aab"
+  "workflowOutputs": [
+    "Texiol-Dexk-Mobile-v1.2.0.apk",
+    "Texiol-Dexk-Mobile-v1.2.0.aab"
   ],
-  "removed": [
-    "android-host",
-    "phone-screen-mirroring",
-    "accessibility-service",
-    "media-projection",
-    "mobile-qr-generator"
-  ]
+  "notes": "Internet Device-ID connections require deployment of the included relay behind HTTPS and client builds configured with its public URL. Local EXE is unsigned; GitHub is authoritative for embedded Windows icon/version resources."
 }

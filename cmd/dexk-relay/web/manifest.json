@@ -1,0 +1,12 @@
+{
+  "name": "Texiol's Dexk",
+  "short_name": "Dexk",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07101f",
+  "theme_color": "#0b1020",
+  "icons": [
+    {"src":"/assets/dexk-icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"/assets/dexk-icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}

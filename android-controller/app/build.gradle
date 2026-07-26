@@ -1,5 +1,8 @@
 plugins { id 'com.android.application' }
 
+def dexkRelayUrl = System.getenv('DEXK_RELAY_PUBLIC_URL') ?: 'https://relay.dexk.example'
+def escapedRelayUrl = dexkRelayUrl.replace('\\', '\\\\').replace('\"', '\\"')
+
 android {
     namespace 'com.texiol.dexk'
     compileSdk 36
@@ -8,8 +11,9 @@ android {
         applicationId 'com.texiol.dexk.controller'
         minSdk 26
         targetSdk 36
-        versionCode 14
-        versionName '1.1.0'
+        versionCode 15
+        versionName '1.2.0'
+        buildConfigField 'String', 'DEXK_RELAY_URL', '"' + escapedRelayUrl + '"'
     }
 
     signingConfigs {
@@ -38,6 +42,10 @@ android {
                 signingConfig signingConfigs.release
             }
         }
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     compileOptions {

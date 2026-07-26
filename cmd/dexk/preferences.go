@@ -15,6 +15,8 @@ type HostPreferences struct {
 	ShowControlHalo bool   `json:"showControlHalo"`
 	Theme           string `json:"theme"`
 	Accent          string `json:"accent"`
+	RelayEnabled    bool   `json:"relayEnabled"`
+	RelayURL        string `json:"relayUrl"`
 }
 
 type NetworkAddress struct {
@@ -27,6 +29,10 @@ type NetworkAddress struct {
 }
 
 func defaultHostPreferences() HostPreferences {
+	relayURL := strings.TrimRight(strings.TrimSpace(os.Getenv("DEXK_RELAY_PUBLIC_URL")), "/")
+	if relayURL == "" {
+		relayURL = strings.TrimRight(strings.TrimSpace(defaultRelayURL), "/")
+	}
 	return HostPreferences{
 		CaptureMaxWidth: 1920,
 		CaptureFPS:      10,
@@ -34,12 +40,21 @@ func defaultHostPreferences() HostPreferences {
 		ShowControlHalo: false,
 		Theme:           "midnight",
 		Accent:          "violet",
+		RelayEnabled:    false,
+		RelayURL:        relayURL,
 	}
 }
 
 func normalizeHostPreferences(p HostPreferences) HostPreferences {
 	d := defaultHostPreferences()
 	p.PreferredIP = strings.TrimSpace(p.PreferredIP)
+	p.RelayURL = strings.TrimRight(strings.TrimSpace(p.RelayURL), "/")
+	if p.RelayURL == "" {
+		p.RelayURL = d.RelayURL
+	}
+	if !strings.HasPrefix(p.RelayURL, "https://") && !strings.HasPrefix(p.RelayURL, "http://127.0.0.1") && !strings.HasPrefix(p.RelayURL, "http://localhost") {
+		p.RelayEnabled = false
+	}
 	if p.CaptureMaxWidth < 960 || p.CaptureMaxWidth > 3840 {
 		p.CaptureMaxWidth = d.CaptureMaxWidth
 	}

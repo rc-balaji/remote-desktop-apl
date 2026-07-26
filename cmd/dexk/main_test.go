@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -146,5 +148,67 @@ func TestSelectLocalIPv4PrefersRoutedAdapter(t *testing.T) {
 	}
 	if got := selectLocalIPv4("192.168.56.1", items); got != "192.168.56.1" {
 		t.Fatalf("manual selection = %q", got)
+	}
+}
+
+func TestAllowedRelayURL(t *testing.T) {
+	valid := []string{"https://relay.example.com", "http://127.0.0.1:8787", "http://localhost:8787"}
+	for _, value := range valid {
+		if !isAllowedRelayURL(value) {
+			t.Fatalf("expected relay URL to be accepted: %s", value)
+		}
+	}
+	invalid := []string{"", "http://relay.example.com", "file:///tmp/relay", "javascript:alert(1)"}
+	for _, value := range invalid {
+		if isAllowedRelayURL(value) {
+			t.Fatalf("expected relay URL to be rejected: %s", value)
+		}
+	}
+}
+
+func TestEmbeddedWebAssetsAreServed(t *testing.T) {
+	a := NewApp()
+	hostCases := map[string]string{
+		"/styles.css":               "text/css",
+		"/host.js":                  "text/javascript",
+		"/assets/dexk-logo.svg":     "image/svg+xml",
+		"/assets/dexk-icon-192.png": "image/png",
+	}
+	for path, contentType := range hostCases {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		rec := httptest.NewRecorder()
+		a.hostMux().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("host %s status=%d body=%s", path, rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, contentType) {
+			t.Fatalf("host %s content-type=%q", path, got)
+		}
+		if rec.Body.Len() == 0 {
+			t.Fatalf("host %s returned an empty body", path)
+		}
+	}
+
+	remoteCases := map[string]string{
+		"/styles.css":               "text/css",
+		"/remote.js":                "text/javascript",
+		"/manifest.json":            "application/manifest+json",
+		"/assets/dexk-logo.svg":     "image/svg+xml",
+		"/assets/dexk-icon-192.png": "image/png",
+	}
+	for path, contentType := range remoteCases {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		a.remoteMux().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("remote %s status=%d body=%s", path, rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, contentType) {
+			t.Fatalf("remote %s content-type=%q", path, got)
+		}
+		if rec.Body.Len() == 0 {
+			t.Fatalf("remote %s returned an empty body", path)
+		}
 	}
 }
