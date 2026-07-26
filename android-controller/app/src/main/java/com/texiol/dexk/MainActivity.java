@@ -1,4 +1,4 @@
-package com.laconfianza.lctremote;
+package com.texiol.dexk;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -33,6 +33,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -52,17 +53,17 @@ import java.nio.charset.StandardCharsets;
 
 public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 701;
-    private static final String PREFS = "lct_remote_controller_v1";
+    private static final String PREFS = "texiol_dexk_controller_v1";
     private static final String KEY_ADDRESS = "address";
     private static final String KEY_PIN = "pin";
 
-    private final int background = Color.rgb(8, 13, 23);
-    private final int surface = Color.rgb(17, 24, 39);
-    private final int surfaceRaised = Color.rgb(23, 32, 51);
-    private final int line = Color.rgb(44, 56, 79);
-    private final int muted = Color.rgb(157, 169, 191);
-    private final int brand = Color.rgb(92, 108, 255);
-    private final int success = Color.rgb(45, 196, 142);
+    private final int background = Color.rgb(7, 16, 31);
+    private final int surface = Color.rgb(15, 26, 46);
+    private final int surfaceRaised = Color.rgb(18, 31, 54);
+    private final int line = Color.rgb(38, 53, 82);
+    private final int muted = Color.rgb(161, 170, 189);
+    private final int brand = Color.rgb(79, 70, 229);
+    private final int success = Color.rgb(54, 211, 153);
 
     private SharedPreferences prefs;
     private EditText addressInput;
@@ -112,7 +113,7 @@ public final class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(24), dp(48), dp(24), dp(32));
-        content.addView(text("LCT Remote could not start", 24, Color.WHITE, Typeface.BOLD));
+        content.addView(text("Dexk could not start", 24, Color.WHITE, Typeface.BOLD));
         TextView detail = text(error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage()), 12, Color.rgb(255, 180, 180), Typeface.NORMAL);
         content.addView(detail, marginTop(dp(14), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         Button settings = button("Open app settings", false);
@@ -131,84 +132,88 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
-        scroll.setPadding(0, 0, 0, navigationBarHeight() + dp(32));
+        scroll.setPadding(0, 0, 0, navigationBarHeight() + dp(36));
         root.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(24), dp(20), dp(42));
+        content.setPadding(dp(20), dp(24), dp(20), dp(52));
         scroll.addView(content, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView logo = text("L", 21, Color.WHITE, Typeface.BOLD);
-        logo.setGravity(Gravity.CENTER);
-        logo.setBackground(rounded(brand, 14));
-        top.addView(logo, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(com.texiol.dexk.R.drawable.ic_dexk);
+        logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        top.addView(logo, new LinearLayout.LayoutParams(dp(50), dp(50)));
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
         titleBox.setPadding(dp(12), 0, 0, 0);
-        titleBox.addView(text("LCT Remote Controller", 17, Color.WHITE, Typeface.BOLD));
-        TextView edition = text("PLAY-FRIENDLY CONTROLLER", 9, Color.rgb(143, 161, 255), Typeface.BOLD);
-        edition.setLetterSpacing(.10f);
-        titleBox.addView(edition);
+        titleBox.addView(text("Dexk", 21, Color.WHITE, Typeface.BOLD));
+        titleBox.addView(text("by Texiol", 10, Color.rgb(142, 153, 177), Typeface.NORMAL));
         top.addView(titleBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView state = text("● Ready", 10, success, Typeface.BOLD);
-        state.setPadding(dp(10), dp(8), dp(10), dp(8));
-        state.setBackground(rounded(Color.rgb(17, 47, 43), 99));
+        state.setPadding(dp(12), dp(9), dp(12), dp(9));
+        state.setBackground(outlined(Color.rgb(13, 43, 40), Color.rgb(25, 70, 62), 1, 99));
         top.addView(state);
         content.addView(top);
 
-        TextView headline = text("Control your Windows PC\nfrom this phone.", 30, Color.WHITE, Typeface.BOLD);
-        headline.setLineSpacing(0, .95f);
-        content.addView(headline, marginTop(dp(30), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView sub = text("Scan the QR shown by a receiving Windows PC or connect manually. This phone is controller-only and never shares its own screen.", 14, muted, Typeface.NORMAL);
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(24), dp(25), dp(24), dp(24));
+        hero.setBackground(gradientRounded(new int[]{Color.rgb(22, 30, 66), Color.rgb(48, 28, 94), Color.rgb(24, 48, 99)}, 24));
+        ImageView heroLogo = new ImageView(this);
+        heroLogo.setImageResource(com.texiol.dexk.R.drawable.ic_dexk);
+        heroLogo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        hero.addView(heroLogo, new LinearLayout.LayoutParams(dp(72), dp(72)));
+        TextView headline = text("Control your\nWindows PC.", 31, Color.WHITE, Typeface.BOLD);
+        headline.setLineSpacing(0, .94f);
+        hero.addView(headline, marginTop(dp(18), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView sub = text("Secure, low-latency control with a separate guide pointer before the Windows cursor is shared.", 13, Color.rgb(193, 201, 218), Typeface.NORMAL);
         sub.setLineSpacing(dp(3), 1f);
-        content.addView(sub, marginTop(dp(12), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        hero.addView(sub, marginTop(dp(12), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        hero.addView(text("✓ Visible host approval     ✓ Expiring PIN\n✓ Touchpad + touchscreen     ✓ Multi-cursor guidance", 10, Color.rgb(176, 184, 255), Typeface.BOLD), marginTop(dp(18), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(hero, marginTop(dp(28), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        content.addView(text("FAST CONNECT", 10, Color.rgb(151, 146, 255), Typeface.BOLD), marginTop(dp(28), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        Button scan = button("▦   Scan Windows QR code   →", true);
+        scan.setTextSize(16);
+        scan.setOnClickListener(v -> scanPairingQr());
+        content.addView(scan, marginTop(dp(10), ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+
+        TextView or = text("────────────   or connect manually   ────────────", 10, Color.rgb(97, 110, 137), Typeface.NORMAL);
+        or.setGravity(Gravity.CENTER);
+        content.addView(or, marginTop(dp(22), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout card = card();
-        TextView kicker = text("CONNECT TO A RECEIVER", 10, Color.rgb(143, 161, 255), Typeface.BOLD);
-        kicker.setLetterSpacing(.10f);
-        card.addView(kicker);
-        card.addView(text("Scan QR or enter details", 21, Color.WHITE, Typeface.BOLD), marginTop(dp(7), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView cardText = text("The receiving Windows PC displays an expiring QR and still asks for final approval before control begins.", 12, muted, Typeface.NORMAL);
-        cardText.setPadding(0, dp(8), 0, 0);
-        card.addView(cardText);
-
-        Button scan = button("Scan receiver QR   ▦", true);
-        scan.setOnClickListener(v -> scanPairingQr());
-        card.addView(scan, marginTop(dp(18), ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
-
-        TextView divider = text("OR CONNECT MANUALLY", 9, Color.rgb(104, 118, 145), Typeface.BOLD);
-        divider.setGravity(Gravity.CENTER);
-        divider.setLetterSpacing(.10f);
-        card.addView(divider, marginTop(dp(18), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        addressInput = editField(prefs.getString(KEY_ADDRESS, "192.168.1.2:45911"), "Remote address");
-        card.addView(addressInput, marginTop(dp(16), ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
-        pinInput = editField(prefs.getString(KEY_PIN, ""), "8-digit one-time PIN");
+        card.addView(text("Connect manually", 21, Color.WHITE, Typeface.BOLD));
+        card.addView(text("Use the direct address and 8-digit PIN shown by the receiving Windows PC.", 12, muted, Typeface.NORMAL), marginTop(dp(7), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(text("HOST ADDRESS", 9, Color.rgb(145, 151, 255), Typeface.BOLD), marginTop(dp(20), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addressInput = editField(prefs.getString(KEY_ADDRESS, "192.168.1.2:45911"), "192.168.1.10:45911");
+        card.addView(addressInput, marginTop(dp(8), ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+        card.addView(text("ONE-TIME PIN", 9, Color.rgb(145, 151, 255), Typeface.BOLD), marginTop(dp(16), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        pinInput = editField(prefs.getString(KEY_PIN, ""), "8-digit PIN from your PC");
         pinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        card.addView(pinInput, marginTop(dp(10), ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+        card.addView(pinInput, marginTop(dp(8), ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         Button paste = button("Paste", false);
         paste.setOnClickListener(v -> pasteConnectionDetails());
-        Button connect = button("Open controller  →", true);
+        Button connect = button("Connect securely  →", true);
         connect.setOnClickListener(v -> openController(addressInput.getText().toString(), pinInput.getText().toString()));
-        actions.addView(paste, new LinearLayout.LayoutParams(0, dp(54), .32f));
-        LinearLayout.LayoutParams connectParams = new LinearLayout.LayoutParams(0, dp(54), .68f);
+        actions.addView(paste, new LinearLayout.LayoutParams(0, dp(56), .28f));
+        LinearLayout.LayoutParams connectParams = new LinearLayout.LayoutParams(0, dp(56), .72f);
         connectParams.leftMargin = dp(10);
         actions.addView(connect, connectParams);
-        card.addView(actions, marginTop(dp(12), ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
-
-        content.addView(card, marginTop(dp(24), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(actions, marginTop(dp(15), ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+        content.addView(card, marginTop(dp(18), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout trust = card();
-        trust.addView(text("Why this edition installs more safely", 17, Color.WHITE, Typeface.BOLD));
-        trust.addView(text("• Phone screen sharing removed\n• No Accessibility Service\n• No MediaProjection\n• No foreground host service\n• No background start or unattended access\n• QR scanning is handled by Google Play services", 12, muted, Typeface.NORMAL), marginTop(dp(10), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        content.addView(trust, marginTop(dp(18), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        trust.addView(text("This phone controls a PC", 16, Color.WHITE, Typeface.BOLD));
+        trust.addView(text("Phone hosting and phone-screen mirroring are not included. The app has no Accessibility Service, MediaProjection, unattended access, or QR generator.", 11, muted, Typeface.NORMAL), marginTop(dp(8), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(trust, marginTop(dp(16), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
     }
@@ -243,7 +248,7 @@ public final class MainActivity extends Activity {
     private void handlePairingIntent(Intent intent) {
         if (intent == null || intent.getData() == null) return;
         Uri uri = intent.getData();
-        if ("lctremote".equalsIgnoreCase(uri.getScheme()) && "pair".equalsIgnoreCase(uri.getHost())) {
+        if ("dexk".equalsIgnoreCase(uri.getScheme()) && "pair".equalsIgnoreCase(uri.getHost())) {
             confirmPairingUri(uri.toString());
         }
     }
@@ -251,8 +256,8 @@ public final class MainActivity extends Activity {
     private void confirmPairingUri(String raw) {
         try {
             Uri uri = Uri.parse(raw);
-            if (!"lctremote".equalsIgnoreCase(uri.getScheme()) || !"pair".equalsIgnoreCase(uri.getHost())) {
-                throw new IllegalArgumentException("This is not an LCT Remote pairing QR");
+            if (!"dexk".equalsIgnoreCase(uri.getScheme()) || !"pair".equalsIgnoreCase(uri.getHost())) {
+                throw new IllegalArgumentException("This is not a Dexk pairing QR");
             }
             String address = uri.getQueryParameter("a");
             String pin = uri.getQueryParameter("p");
@@ -284,7 +289,7 @@ public final class MainActivity extends Activity {
         CharSequence value = clipboard.getPrimaryClip().getItemAt(0).coerceToText(this);
         if (value == null) return;
         String raw = value.toString().trim();
-        if (raw.startsWith("lctremote://pair")) {
+        if (raw.startsWith("dexk://pair")) {
             confirmPairingUri(raw);
             return;
         }
@@ -340,8 +345,8 @@ public final class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " LCTRemoteController/0.9.2");
-        webView.addJavascriptInterface(new NativeBridge(), "LCTNative");
+        settings.setUserAgentString(settings.getUserAgentString() + " TexiolDexkMobile/1.0.0");
+        webView.addJavascriptInterface(new NativeBridge(), "DexkNative");
 
         progressBar = new ProgressBar(this);
         progressBar.setIndeterminate(true);
@@ -406,7 +411,7 @@ public final class MainActivity extends Activity {
         if (webView == null) return;
         try {
             webView.stopLoading();
-            webView.removeJavascriptInterface("LCTNative");
+            webView.removeJavascriptInterface("DexkNative");
             webView.destroy();
         } catch (Throwable ignored) { }
         webView = null;
@@ -437,7 +442,7 @@ public final class MainActivity extends Activity {
 
     private void copyText(String value, String message) {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("LCT Remote", value));
+        if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Dexk", value));
         toast(message);
     }
 
@@ -483,9 +488,15 @@ public final class MainActivity extends Activity {
         view.setTextSize(14);
         view.setTypeface(Typeface.DEFAULT_BOLD);
         view.setTextColor(primary ? Color.WHITE : Color.rgb(204, 213, 255));
-        view.setBackground(primary ? rounded(brand, 14) : outlined(surfaceRaised, line, 1, 14));
+        view.setBackground(primary ? gradientRounded(new int[]{brand, Color.rgb(124, 58, 237), Color.rgb(37, 99, 235)}, 14) : outlined(surfaceRaised, line, 1, 14));
         view.setPadding(dp(14), 0, dp(14), 0);
         return view;
+    }
+
+    private GradientDrawable gradientRounded(int[] colors, float radiusDp) {
+        GradientDrawable drawable = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
+        drawable.setCornerRadius(dp(Math.round(radiusDp)));
+        return drawable;
     }
 
     private GradientDrawable rounded(int color, float radiusDp) {

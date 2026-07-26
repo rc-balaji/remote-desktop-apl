@@ -1,15 +1,15 @@
 plugins { id 'com.android.application' }
 
 android {
-    namespace 'com.laconfianza.lctremote'
+    namespace 'com.texiol.dexk'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'com.laconfianza.lctremote.controller'
+        applicationId 'com.texiol.dexk.controller'
         minSdk 26
         targetSdk 36
-        versionCode 12
-        versionName '0.9.2'
+        versionCode 13
+        versionName '1.0.0'
     }
 
     signingConfigs {

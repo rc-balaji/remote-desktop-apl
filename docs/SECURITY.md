@@ -1,16 +1,24 @@
-# Security notes — v0.8
+# Dexk security notes
 
-- Receiving is off by default.
-- Every session requires an unexpired eight-digit PIN.
-- A successful connection rotates the PIN and QR.
-- Every connection requires a visible native Windows approval.
-- Mouse/keyboard, clipboard and file receiving default to disabled.
-- Pointer mode does not inject operating-system clicks or keys.
-- Host administration endpoints bind to loopback only.
-- Connection attempts and input events are rate limited.
-- Incoming files are bounded and saved atomically to a dedicated folder.
-- No service, startup task, hidden mode or unattended password is installed.
+## Consent controls
 
-The QR is equivalent to temporarily sharing the address and PIN. Display it only to the intended person. It does not bypass the Windows approval prompt.
+- Receiving must be explicitly started.
+- Pairing uses an expiring one-time PIN.
+- Every new remote session requires visible Windows approval.
+- Control, clipboard, and file permissions are host-controlled.
+- Only one participant can hold the system-cursor control lease.
 
-This release is for a trusted LAN or trusted VPN. It does not provide TLS, public relay, NAT traversal, account authentication or secure-desktop/UAC control.
+## Android permissions
+
+The Android controller declares only network, Wi-Fi/network state, and vibration permissions. QR capture is delegated to Google Code Scanner. It contains no MediaProjection, AccessibilityService, Android receiver, phone-mirroring, or unattended-host capability.
+
+## Deployment boundary
+
+v1.0 is for trusted LAN or trusted VPN use. The receiver transport is not intended to be directly port-forwarded onto the public internet. Production public connectivity requires authenticated relay infrastructure, TLS, abuse controls, certificate rotation, and operational monitoring.
+
+## Distribution signing
+
+- Sign Windows builds with Texiol's verified Authenticode certificate and timestamp the signature.
+- Sign Android builds with a permanent keystore or Play App Signing.
+- Never distribute private keys inside the repository.
+- Verify SHA-256 and platform signatures before publishing.

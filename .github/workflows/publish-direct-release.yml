@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag, for example v0.9.2'
+        description: 'Release tag, for example v1.0.0'
         required: true
-        default: 'v0.9.2'
+        default: 'v1.0.0'
 
 permissions:
   contents: write
@@ -38,21 +38,21 @@ jobs:
           $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
             Sort-Object FullName -Descending | Select-Object -First 1).FullName
           if (-not $signtool) { throw "signtool.exe was not found" }
-          & $signtool sign /fd SHA256 /f certificate.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 dist/LCTRemoteAssist-ControllerOnly-v0.9.2.exe
+          & $signtool sign /fd SHA256 /f certificate.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 dist/Texiol-Dexk-v1.0.0.exe
           if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed" }
-          & $signtool verify /pa /v dist/LCTRemoteAssist-ControllerOnly-v0.9.2.exe
+          & $signtool verify /pa /v dist/Texiol-Dexk-v1.0.0.exe
           if ($LASTEXITCODE -ne 0) { throw "Signature verification failed" }
       - name: Checksum
         shell: pwsh
         run: |
-          (Get-FileHash dist/LCTRemoteAssist-ControllerOnly-v0.9.2.exe -Algorithm SHA256).Hash.ToLower() |
-            Out-File dist/LCTRemoteAssist-ControllerOnly-v0.9.2.exe.sha256 -Encoding ascii
+          (Get-FileHash dist/Texiol-Dexk-v1.0.0.exe -Algorithm SHA256).Hash.ToLower() |
+            Out-File dist/Texiol-Dexk-v1.0.0.exe.sha256 -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
           path: |
-            dist/LCTRemoteAssist-ControllerOnly-v0.9.2.exe
-            dist/LCTRemoteAssist-ControllerOnly-v0.9.2.exe.sha256
+            dist/Texiol-Dexk-v1.0.0.exe
+            dist/Texiol-Dexk-v1.0.0.exe.sha256
 
   android:
     runs-on: ubuntu-latest
@@ -83,7 +83,7 @@ jobs:
             echo "Configure all four Android signing secrets before publishing." >&2
             exit 1
           fi
-          KEYSTORE="$RUNNER_TEMP/lctremote-release.jks"
+          KEYSTORE="$RUNNER_TEMP/dexk-release.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           {
             echo "ANDROID_KEYSTORE_PATH=$KEYSTORE"
@@ -105,11 +105,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../dist/android
-          cp app/build/outputs/apk/release/app-release.apk ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk
-          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.aab
-          sha256sum ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk > ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk.sha256
-          sha256sum ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.aab > ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.aab.sha256
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/Texiol-Dexk-Mobile-v1.0.0.aab
+          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk > ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk.sha256
+          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.0.0.aab > ../dist/android/Texiol-Dexk-Mobile-v1.0.0.aab.sha256
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-release
@@ -137,7 +137,7 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then TAG="${{ inputs.tag_name }}"; fi
           cat > release-notes.md <<'NOTES'
-          ## LCT Remote v0.9.2 — Controller Only
+          ## Texiol's Dexk v1.0.0
 
           - Windows PCs can receive and control other Windows PCs.
           - Android can scan the Windows QR and control an approved Windows PC.
@@ -148,5 +148,5 @@ jobs:
             gh release upload "$TAG" release/* --clobber
             gh release edit "$TAG" --notes-file release-notes.md
           else
-            gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "LCT Remote $TAG" --notes-file release-notes.md
+            gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "Texiol's Dexk $TAG" --notes-file release-notes.md
           fi

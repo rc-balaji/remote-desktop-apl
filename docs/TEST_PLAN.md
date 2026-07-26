@@ -1,37 +1,41 @@
-# Windows and Android test plan — v0.8
+# Dexk v1.0 test plan
 
-## Windows receive and QR
+## Windows host
 
-1. Close older LCT Remote processes.
-2. Run v0.8 and start receiving.
-3. Confirm address, PIN, device ID and QR appear.
-4. Scan the QR and verify the detected address/PIN match the host.
-5. Wait five minutes and confirm an expired QR is rejected.
-6. Approve a session and confirm the PIN/QR rotate.
+1. Launch Dexk and confirm the Home page renders without “Not Responding”.
+2. Start receiving and verify device ID, direct address, PIN, QR, and Copy controls.
+3. Leave receiving idle for 60 minutes and monitor CPU, memory, handles, and responsiveness.
+4. Approve and decline session requests.
+5. Toggle control, clipboard, and file permissions during a session.
 
-## Mobile viewport
+## Cursor collaboration
 
-Test on gesture navigation and three-button navigation:
+1. Connect two controllers.
+2. Keep both in Guide Pointer mode.
+3. Move each pointer separately and confirm the Windows cursor does not move.
+4. Click in Guide Pointer mode and confirm only a visual pulse appears.
+5. Switch controller A to Control and verify it receives the lease.
+6. Confirm the overlay changes to a halo/name around the system cursor.
+7. Attempt Control from controller B and verify it is rejected without disrupting A.
+8. Disconnect A and verify B can acquire Control.
 
-- The pre-session page scrolls from header through the Request connection button.
-- Status and navigation bars do not cover fields or buttons.
-- Keyboard opening does not permanently hide the CTA.
-- Rotation preserves access to all fields.
+## PC-to-PC
 
-## Direct touch
+- Connect from another Windows PC using address/PIN and QR scan where camera support exists.
+- Validate fit, zoom, fullscreen, keyboard, pointer, control, clipboard, and file upload.
 
-- Tap four desktop corners and the centre.
-- Tap small Windows controls such as close/minimise buttons.
-- Double-tap a desktop icon.
-- Long-press for right-click.
-- Drag a window without accidental clicks.
-- Use pinch zoom, two-finger scroll and Fit screen.
-- Confirm Pointer mode never moves the physical Windows cursor.
+## Android
 
-## Stability
+- Install the signed APK through an internal testing track.
+- Verify startup on Android 8 through current target devices.
+- Verify all connection content scrolls above three-button and gesture navigation bars.
+- Scan the Windows QR and connect.
+- Test Touchpad movement, tap, double tap, long press, drag, vertical/horizontal scroll, and three-finger gestures.
+- Test Touchscreen absolute mapping at fit and zoomed scales.
+- Move, hide, show, and reset the floating pad.
+- Rotate the device and test session recovery.
 
-- One-hour connected soak.
-- Ten minutes of rapid touch/trackpad movement.
-- Ten minutes static desktop.
-- Repeated connect/disconnect and permission revocation.
-- Confirm bounded memory and no Windows “Not Responding” state.
+## Soak
+
+- Run one PC controller and one phone controller for at least one hour.
+- Record frame rate, capture time, memory growth, connection interruptions, and UI stalls.

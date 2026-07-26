@@ -8,9 +8,12 @@ $env:CGO_ENABLED = "0"
 
 go test ./...
 go install github.com/tc-hib/go-winres@v0.3.3
-go-winres make --in winres/winres.json --out cmd/lctremote/rsrc
+go-winres make --in winres/winres.json --out cmd/dexk/rsrc
 $commit = (git rev-parse --short=12 HEAD 2>$null); if (-not $commit) { $commit = "local" }
 $buildTime = (Get-Date).ToUniversalTime().ToString("o")
-$ld = "-H=windowsgui -X main.buildCommit=$commit -X main.buildTime=$buildTime -X main.buildChannel=unsigned-local"
-go build -trimpath -buildvcs=false -ldflags $ld -o "dist/LCTRemoteAssist-ControllerOnly-v0.9.2.exe" ./cmd/lctremote
-Get-FileHash "dist/LCTRemoteAssist-ControllerOnly-v0.9.2.exe" -Algorithm SHA256
+$hasReleaseCertificate = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)
+$channel = if ($env:DEXK_BUILD_CHANNEL) { $env:DEXK_BUILD_CHANNEL } elseif ($hasReleaseCertificate) { "signed-release" } else { "unsigned-evaluation" }
+$signed = if ($env:DEXK_BUILD_SIGNED -eq "true" -or $hasReleaseCertificate) { "true" } else { "false" }
+$ld = "-H=windowsgui -X main.buildCommit=$commit -X main.buildTime=$buildTime -X main.buildChannel=$channel -X main.buildSigned=$signed"
+go build -trimpath -buildvcs=false -ldflags $ld -o "dist/Texiol-Dexk-v1.0.0.exe" ./cmd/dexk
+Get-FileHash "dist/Texiol-Dexk-v1.0.0.exe" -Algorithm SHA256

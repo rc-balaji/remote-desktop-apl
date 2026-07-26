@@ -17,5 +17,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = 'LCTRemoteMobileController'
+rootProject.name = 'TexiolDexkMobile'
 include ':app'

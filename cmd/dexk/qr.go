@@ -20,8 +20,8 @@ func pairQRSVG(payload string) (string, error) {
 	total := size + border*2
 	var b strings.Builder
 	b.Grow(size*size*16 + 512)
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" role="img" aria-label="LCT Remote pairing QR code" shape-rendering="crispEdges">`, total, total)
-	b.WriteString(`<title>Scan with LCT Remote Mobile to pair</title><rect width="100%" height="100%" rx="2" fill="#fff"/>`)
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" role="img" aria-label="Dexk pairing QR code" shape-rendering="crispEdges">`, total, total)
+	b.WriteString(`<title>Scan with Dexk Mobile to pair</title><rect width="100%" height="100%" rx="2" fill="#fff"/>`)
 	b.WriteString(`<path fill="#101828" d="`)
 	for y, row := range modules {
 		for x, dark := range row {

@@ -1,5 +1,11 @@
-LCT Remote Assist v0.9.2
+Texiol's Dexk v1.0.0
 
-Windows supports PC-to-PC receiving and control.
-Android is controller-only: it scans a Windows receiver QR or connects manually.
-Phone screen sharing, Android hosting, mobile QR generation, AccessibilityService, and MediaProjection are removed.
+Supported:
+- Windows PC controls/receives another Windows PC.
+- Android phone scans a Windows QR and controls an approved Windows PC.
+
+Cursor behaviour:
+- Guide Pointer is an independent coloured overlay and never moves the Windows cursor.
+- Control mode uses one exclusive Windows system-cursor lease.
+
+The included local EXE is an unsigned evaluation build. Use the GitHub signed-release workflow for product distribution.

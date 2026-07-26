@@ -1,23 +1,27 @@
-# LCT Remote Mobile Controller v0.9.2
+# Dexk Mobile Controller v1.0.0
 
-This is a controller-only Android application.
+The Android application controls an approved receiving Windows PC.
 
-## Included
+## Connect
 
-- Scan the QR shown by a receiving Windows PC.
-- Enter Windows address and one-time PIN manually.
-- Direct touch and trackpad control through the Windows controller page.
-- Keyboard, clipboard, and approved file-upload functions.
+- Scan the expiring QR displayed by Dexk on Windows.
+- Or enter the Windows address and one-time PIN manually.
+
+## Session modes
+
+- **Guide Pointer:** independent labelled pointer that does not move/click the Windows system cursor.
+- **Control:** exclusive approved use of Windows' single system cursor.
+- **Touchpad:** large relative pad with mouse buttons and vertical/horizontal scrolling.
+- **Touchscreen:** full remote screen with direct touch and an optional floating precision pad.
 
 ## Not included
 
-- Phone screen sharing or mirroring.
-- Android receiving/hosting.
-- AccessibilityService.
-- MediaProjection.
-- Foreground host service.
-- QR generation on mobile.
+- Phone screen sharing/mirroring
+- Android receiving/hosting
+- AccessibilityService
+- MediaProjection
+- Foreground host service
+- Mobile QR generation
+- Unattended access
 
-## QR scanner
-
-The app uses Google Code Scanner through Google Play services. The application itself does not declare the camera permission.
+QR scanning uses Google Code Scanner through Google Play services; Dexk itself does not declare camera permission.

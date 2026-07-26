@@ -1,31 +1,22 @@
-# Single Git repository workflow
+# Uploading Dexk as one Git repository
 
-Keep the whole extracted project at the repository root.
+1. Extract the complete project ZIP.
+2. Upload the **contents** of the extracted directory to the repository root; do not upload the outer directory as an extra nesting level.
+3. Commit and push to `main`.
+4. Open **Actions → Build Windows and Android**.
+5. Run the workflow.
 
-## Normal CI build
+The repository builds both products:
 
-1. Open **Actions**.
-2. Select **Build Windows and Android**.
-3. Select **Run workflow**.
+- `Texiol-Dexk-v1.0.0.exe`
+- `Texiol-Dexk-Mobile-v1.0.0.apk`
+- `Texiol-Dexk-Mobile-v1.0.0.aab`
 
-The workflow builds one Windows EXE and one Android controller APK/AAB pair.
-
-## Direct raw downloads
-
-GitHub Actions artifacts are archive downloads. For raw `.exe`, `.apk`, and `.aab` release assets:
+For individual raw downloads rather than an Actions archive, configure signing and push:
 
 ```bash
-git tag v0.9.2
-git push origin v0.9.2
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
-The **Publish Direct Release Files** workflow creates or updates the GitHub Release.
-
-## Android signing secrets
-
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-
-Without them, the regular CI workflow creates an evaluation key. Use a permanent key for Play Store updates.
+The **Publish Direct Release Files** workflow attaches each EXE/APK/AAB/checksum as a separate GitHub Release asset.

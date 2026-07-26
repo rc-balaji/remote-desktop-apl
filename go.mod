@@ -1,3 +1,3 @@
-module lctremoteassistv7
+module github.com/texiol/dexk
 
 go 1.23

@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>LCT Remote Assist</title>
+  <title>Texiol's Dexk</title>
   <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body class="host-body">
 <div class="desktop-app">
   <header class="appbar">
     <div class="brand-lockup">
-      <div class="brand-mark"><span>L</span></div>
-      <div><strong>LCT Remote Assist</strong><small>Pairing Release Candidate</small></div>
+      <img class="brand-logo" src="/assets/dexk-logo.svg" alt="Dexk">
+      <div><strong>Dexk</strong><small>by Texiol · Connected work. Effortless control.</small></div>
     </div>
     <nav class="topnav" aria-label="Primary">
       <button class="nav-item active" data-page="home"><span class="nav-icon">⌂</span><span>Home</span></button>
@@ -31,35 +31,35 @@
     <section id="page-home" class="page active">
       <div class="welcome-row">
         <div>
-          <span class="eyebrow">SECURE REMOTE WORKSPACE</span>
-          <h1>Connect, collaborate, and support.</h1>
-          <p>Use one desktop app to control another PC, receive support, manage participant cursors, and exchange files.</p>
+          <span class="eyebrow">TEXIOL’S DEXK</span>
+          <h1>Connected work. Effortless control.</h1>
+          <p>A premium, consent-first workspace for PC-to-PC and phone-to-PC remote control, collaboration pointers, clipboard, and file exchange.</p>
         </div>
         <div class="health-card"><span class="health-ring"></span><div><small>Engine health</small><strong id="engineState">Responsive</strong></div><span id="uptimeHome" class="health-meta">0m uptime</span></div>
       </div>
 
       <div class="security-posture">
         <div class="security-posture-icon">✓</div>
-        <div><strong>Consent-first security is active</strong><p>Receiving starts manually, every session needs an expiring PIN and visible approval, and sensitive permissions start disabled.</p></div>
-        <div class="security-posture-meta"><span id="buildChannel">Unsigned evaluation</span><small id="buildVersion">v0.9.2</small></div>
+        <div><strong>Secure by design</strong><p>Receiving starts manually, every session needs an expiring PIN and visible approval, and sensitive permissions start disabled.</p></div>
+        <div class="security-posture-meta"><span id="buildChannel">Unsigned evaluation</span><small id="buildVersion">v1.0.0</small></div>
       </div>
 
       <div class="primary-actions">
         <button class="journey-card connect-journey" data-go="connect">
           <div class="journey-icon">↗</div>
-          <div><span class="journey-label">CONTROL ANOTHER COMPUTER</span><h2>Start a PC-to-PC session</h2><p>Enter the remote address and PIN, then open a dedicated controller window.</p></div>
+          <div><span class="journey-label">CONTROL ANOTHER COMPUTER</span><h2>Control another Windows PC</h2><p>Enter the remote address and PIN, then open a dedicated controller window.</p></div>
           <span class="journey-arrow">→</span>
         </button>
         <button class="journey-card receive-journey" data-go="receive">
           <div class="journey-icon">↓</div>
-          <div><span class="journey-label">SHARE THIS COMPUTER</span><h2>Let someone connect</h2><p>Generate a one-time PIN and approve every incoming request on this PC.</p></div>
+          <div><span class="journey-label">SHARE THIS COMPUTER</span><h2>Share this Windows PC</h2><p>Generate a one-time PIN and approve every incoming request on this PC.</p></div>
           <span class="journey-arrow">→</span>
         </button>
       </div>
 
       <div class="dashboard-grid">
         <article class="panel quick-connect-panel">
-          <div class="panel-head"><div><span class="panel-kicker">QUICK CONNECT</span><h3>Connect without leaving Home</h3></div><button class="text-button" data-go="connect">Advanced options</button></div>
+          <div class="panel-head"><div><span class="panel-kicker">QUICK CONNECT</span><h3>Join a session in seconds</h3></div><button class="text-button" data-go="connect">Advanced options</button></div>
           <div class="quick-connect-row">
             <div class="address-composer"><span class="composer-icon">⌁</span><input id="homeRemoteAddress" placeholder="192.168.1.25:45911" autocomplete="off"><button id="pasteHomeAddress" class="mini-action">Paste</button></div>
             <button id="homeConnectBtn" class="primary-button">Open controller</button>
@@ -87,10 +87,10 @@
       <div class="section-heading"><div><span class="eyebrow">OUTGOING SESSION</span><h1>Connect to another computer</h1><p>This is the PC-to-PC controller flow. The remote computer must be receiving and will show a visible approval prompt.</p></div><span class="secure-callout">LAN / trusted VPN</span></div>
       <div class="connect-layout">
         <article class="panel connect-builder">
-          <div class="step-line"><span>1</span><div><strong>Choose the computer</strong><small>Use the direct address shown by the remote LCT Remote Assist app.</small></div></div>
+          <div class="step-line"><span>1</span><div><strong>Choose the computer</strong><small>Use the direct address shown by the remote Texiol's Dexk app.</small></div></div>
           <div class="pair-connect-row">
             <button id="scanConnectQr" class="scan-pair-button"><span>▦</span><strong>Scan pairing QR</strong><small>Use this PC camera to scan another receiving Windows PC.</small></button>
-            <button id="pastePairLink" class="scan-pair-button secondary"><span>⌁</span><strong>Paste pairing link</strong><small>Paste an lctremote:// pairing link copied from another device.</small></button>
+            <button id="pastePairLink" class="scan-pair-button secondary"><span>⌁</span><strong>Paste pairing link</strong><small>Paste an dexk:// pairing link copied from another device.</small></button>
           </div>
           <div class="form-grid single">
             <label class="field-label"><span>Remote address</span><div class="input-shell"><span>⌁</span><input id="connectAddress" placeholder="192.168.1.25:45911" autocomplete="off"><button id="pasteConnectAddress" class="mini-action">Paste</button></div></label>
@@ -127,10 +127,10 @@
         </article>
         <div class="receive-side-stack">
           <article class="panel pairing-panel">
-            <div class="panel-head"><div><span class="panel-kicker">SCAN & CONNECT</span><h3>Pair a phone instantly</h3></div><span id="pairingBadge" class="soft-badge">Paused</span></div>
+            <div class="panel-head"><div><span class="panel-kicker">SCAN & CONNECT</span><h3>Scan to connect</h3></div><span id="pairingBadge" class="soft-badge">Paused</span></div>
             <div class="pairing-content">
               <div class="qr-shell"><img id="pairingQr" alt="Pairing QR code" draggable="false"><div id="qrPlaceholder" class="qr-placeholder"><span>▦</span><strong>Start receiving</strong><small>A fresh QR appears with the expiring PIN.</small></div></div>
-              <div class="pairing-copy"><strong>Scan from LCT Remote Mobile</strong><p>The QR contains the LAN address and the current one-time PIN. The Windows approval prompt is still mandatory.</p><div class="pairing-actions"><button id="copyPairLink" class="secondary-button">Copy pairing link</button><button id="downloadPairQr" class="text-button">Save QR</button></div></div>
+              <div class="pairing-copy"><strong>Scan from Dexk Mobile</strong><p>The QR contains the LAN address and expiring PIN. Dexk Mobile scans it; the Windows approval prompt remains mandatory.</p><div class="pairing-actions"><button id="copyPairLink" class="secondary-button">Copy pairing link</button><button id="downloadPairQr" class="text-button">Save QR</button></div></div>
             </div>
           </article>
           <article class="panel permission-summary"><div class="panel-head"><div><span class="panel-kicker">SESSION CAPABILITIES</span><h3>What approved participants can do</h3></div><button class="text-button" data-go="settings">Edit</button></div><div id="receivePermissionSummary" class="capability-list"></div></article>
@@ -139,7 +139,7 @@
     </section>
 
     <section id="page-sessions" class="page">
-      <div class="section-heading"><div><span class="eyebrow">COLLABORATION</span><h1>Active sessions and cursors</h1><p>Every participant receives a unique colour and labelled cursor. Pointer mode never moves the physical Windows cursor.</p></div><div class="legend"><span><i class="legend-pointer"></i>Pointer</span><span><i class="legend-control"></i>Control</span></div></div>
+      <div class="section-heading"><div><span class="eyebrow">COLLABORATION</span><h1>Active sessions and cursors</h1><p>Every participant receives a unique colour and labelled cursor. Guide Pointer mode is fully independent. Control mode intentionally uses Windows’ single shared system cursor and is leased to one participant at a time.</p></div><div class="legend"><span><i class="legend-pointer"></i>Pointer</span><span><i class="legend-control"></i>Control</span></div></div>
       <div id="sessionList" class="session-grid"></div>
     </section>
 

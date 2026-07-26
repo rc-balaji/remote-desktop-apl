@@ -1,18 +1,21 @@
-# Build Status — v0.9.2
+# Build Status — Texiol's Dexk v1.0.0
 
-## Completed
+## Validated in this package
 
-- Android Host source set removed.
-- Phone screen mirroring removed.
-- AccessibilityService and MediaProjection declarations removed.
-- Mobile QR generator removed.
-- Mobile QR scanner retained using Google Code Scanner.
-- PC → PC and Android → PC flows retained.
-- Android package simplified to one application ID: `com.laconfianza.lctremote.controller`.
-- GitHub workflows simplified to one Android APK/AAB.
-- Maven Central 403 mitigation added with mirror-first repositories, release-lint removal, and build retries.
-- Windows source tests and cross-compilation performed for the packaged EXE.
+- Product rebranded to **Dexk by Texiol** across Windows, Android, QR links, source, release names, and metadata.
+- Original logo delivered as SVG, PNG exports, Windows ICO, and Android vector resources.
+- Windows Guide Pointer and Control cursor paths separated.
+- Guide Pointer input does not call Windows input injection.
+- A single control lease prevents multiple participants from fighting over Windows' one system cursor.
+- Control-owner release is handled on mode switch, disconnect, timeout, receiving stop, and permission revocation.
+- Horizontal wheel events added for touchpad scrolling.
+- Desktop and mobile web JavaScript syntax validation passed.
+- Go formatting, tests, vet, and Windows cross-compilation passed.
+- Workflow YAML and Android XML validation passed.
+- Android package contains controller functionality only; Android hosting and phone mirroring are absent.
 
-## Validation boundary
+## Environment boundary
 
-The Android source and workflow are prepared for GitHub Actions. A physical Android launch test and signed Play Internal Testing build must still be completed in the user's repository.
+The Windows executable was cross-compiled in this environment. It was not Authenticode-signed because no verified Texiol private signing certificate was provided.
+
+The Android source is complete and included, but an APK cannot be compiled locally without an Android SDK. The GitHub Actions workflow builds and signature-verifies the APK/AAB. A physical Android and two-PC soak test remain necessary before production deployment.

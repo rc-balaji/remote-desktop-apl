@@ -1,4 +1,4 @@
-# Google Play packaging — controller-only Android app
+# Google Play packaging — controller Android app
 
 The Android package only controls a receiving Windows PC. It does not share the phone screen and does not expose an Android remote-control host.
 

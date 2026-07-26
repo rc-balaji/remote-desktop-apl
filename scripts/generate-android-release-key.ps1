@@ -1,11 +1,11 @@
 param(
-  [string]$Keystore = "lctremote-release.jks",
-  [string]$Alias = "lctremote"
+  [string]$Keystore = "dexk-release.jks",
+  [string]$Alias = "dexk"
 )
 $ErrorActionPreference = "Stop"
 $storePassword = Read-Host "Choose a strong keystore password"
 $keyPassword = Read-Host "Choose a strong key password (may match keystore password)"
-& keytool -genkeypair -v -keystore $Keystore -alias $Alias -keyalg RSA -keysize 4096 -validity 10000 -storepass $storePassword -keypass $keyPassword -dname "CN=La Confianza Technologies, OU=Engineering, O=La Confianza Technologies, C=IN"
+& keytool -genkeypair -v -keystore $Keystore -alias $Alias -keyalg RSA -keysize 4096 -validity 10000 -storepass $storePassword -keypass $keyPassword -dname "CN=Texiol, OU=Engineering, O=Texiol, C=IN"
 if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
 $base64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $Keystore)))
 $base64 | Set-Clipboard

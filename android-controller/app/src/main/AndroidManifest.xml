@@ -31,7 +31,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="lctremote" android:host="pair" />
+                <data android:scheme="dexk" android:host="pair" />
             </intent-filter>
         </activity>
     </application>

@@ -1,0 +1,18 @@
+Texiol's Dexk v1.0.0 validation
+
+Passed:
+- gofmt
+- go test ./...
+- go vet ./...
+- host.js syntax check
+- remote.js syntax check
+- Android manifest/resource XML parsing
+- GitHub Actions YAML parsing
+- Linux server HTML smoke check for host and remote pages
+- Windows x64 GUI cross-compilation
+- PE32+ executable format verification
+
+Not performed in this environment:
+- Authenticode signing (requires Texiol private certificate)
+- Android APK compilation (requires Android SDK/Gradle network resolution)
+- physical Windows/Android multi-device soak testing

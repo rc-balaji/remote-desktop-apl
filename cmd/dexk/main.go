@@ -26,8 +26,8 @@ import (
 )
 
 const (
-	appName       = "LCT Remote Assist"
-	appVersion    = "0.9.2 Controller-Only RC"
+	appName       = "Texiol's Dexk"
+	appVersion    = "1.0.0"
 	hostUIPort    = 45910
 	remotePort    = 45911
 	maxUploadSize = 100 << 20
@@ -39,6 +39,7 @@ var (
 	buildCommit  = "development"
 	buildTime    = "unknown"
 	buildChannel = "unsigned-evaluation"
+	buildSigned  = "false"
 )
 
 //go:embed web/*
@@ -70,17 +71,19 @@ type Session struct {
 	ExpiresAt     time.Time `json:"expiresAt"`
 	InputWindow   time.Time `json:"-"`
 	InputCount    int       `json:"-"`
+	ControlOwner  bool      `json:"controlOwner"`
 }
 
 type CursorVisual struct {
-	ID      string  `json:"id"`
-	Label   string  `json:"label"`
-	Color   string  `json:"color"`
-	X       float64 `json:"x"`
-	Y       float64 `json:"y"`
-	Mode    string  `json:"mode"`
-	Visible bool    `json:"visible"`
-	Pulse   int64   `json:"pulse"`
+	ID                 string  `json:"id"`
+	Label              string  `json:"label"`
+	Color              string  `json:"color"`
+	X                  float64 `json:"x"`
+	Y                  float64 `json:"y"`
+	Mode               string  `json:"mode"`
+	Visible            bool    `json:"visible"`
+	Pulse              int64   `json:"pulse"`
+	SharedSystemCursor bool    `json:"sharedSystemCursor"`
 }
 
 type LogEntry struct {
@@ -141,29 +144,30 @@ type attemptWindow struct {
 }
 
 type App struct {
-	mu           sync.RWMutex
-	active       bool
-	pin          string
-	pinExpires   time.Time
-	adminToken   string
-	deviceID     string
-	permissions  PermissionSet
-	sessions     map[string]*Session
-	logs         []LogEntry
-	attempts     map[string]attemptWindow
-	frameHub     *FrameHub
-	frameSeq     atomic.Uint64
-	captureFPS   atomic.Int64
-	captureMS    atomic.Int64
-	dropped      atomic.Uint64
-	startedAt    time.Time
-	shutdown     chan struct{}
-	shutdownOnce sync.Once
+	mu                sync.RWMutex
+	active            bool
+	pin               string
+	pinExpires        time.Time
+	adminToken        string
+	deviceID          string
+	permissions       PermissionSet
+	sessions          map[string]*Session
+	controlOwnerToken string
+	logs              []LogEntry
+	attempts          map[string]attemptWindow
+	frameHub          *FrameHub
+	frameSeq          atomic.Uint64
+	captureFPS        atomic.Int64
+	captureMS         atomic.Int64
+	dropped           atomic.Uint64
+	startedAt         time.Time
+	shutdown          chan struct{}
+	shutdownOnce      sync.Once
 }
 
 func NewApp() *App {
 	host, _ := os.Hostname()
-	sum := sha256.Sum256([]byte(host + "|LCTRemoteAssist"))
+	sum := sha256.Sum256([]byte(host + "|TexiolDexk"))
 	n := uint64(0)
 	for _, b := range sum[:8] {
 		n = n<<8 | uint64(b)
@@ -215,11 +219,34 @@ func (a *App) cursorSnapshot() []CursorVisual {
 	}
 	now := time.Now()
 	out := make([]CursorVisual, 0, len(a.sessions))
-	for _, s := range a.sessions {
+	for token, s := range a.sessions {
 		visible := s.CursorVisible && now.Sub(s.LastCursorAt) < 12*time.Second
-		out = append(out, CursorVisual{ID: s.ID, Label: s.Name, Color: s.CursorColor, X: s.CursorX, Y: s.CursorY, Mode: s.Mode, Visible: visible, Pulse: s.CursorPulse})
+		shared := s.Mode == "control" && a.controlOwnerToken == token
+		out = append(out, CursorVisual{ID: s.ID, Label: s.Name, Color: s.CursorColor, X: s.CursorX, Y: s.CursorY, Mode: s.Mode, Visible: visible, Pulse: s.CursorPulse, SharedSystemCursor: shared})
 	}
 	return out
+}
+
+func (a *App) releaseControlLocked(token string) {
+	if token == "" || a.controlOwnerToken != token {
+		return
+	}
+	a.controlOwnerToken = ""
+	if session := a.sessions[token]; session != nil {
+		session.ControlOwner = false
+		session.Mode = "pointer"
+	}
+}
+
+func (a *App) controlOwnerInfoLocked() map[string]any {
+	if a.controlOwnerToken == "" {
+		return map[string]any{"active": false}
+	}
+	if s := a.sessions[a.controlOwnerToken]; s != nil {
+		return map[string]any{"active": true, "sessionId": s.ID, "name": s.Name}
+	}
+	a.controlOwnerToken = ""
+	return map[string]any{"active": false}
 }
 
 func (a *App) updateCursor(sessionToken string, e InputEvent) *Session {
@@ -422,6 +449,7 @@ func (a *App) startSessionCleaner() {
 				a.mu.Lock()
 				for token, s := range a.sessions {
 					if s.LastActivity.Before(cutoff) || (!s.ExpiresAt.IsZero() && time.Now().After(s.ExpiresAt)) {
+						a.releaseControlLocked(token)
 						delete(a.sessions, token)
 						a.logs = append(a.logs, LogEntry{Time: time.Now(), Level: "info", Message: "Expired inactive session: " + s.Name})
 					}
@@ -441,20 +469,26 @@ func (a *App) statusPayload() map[string]any {
 	}
 	logs := append([]LogEntry(nil), a.logs...)
 	active, pin, pinExpires, perms := a.active, a.pin, a.pinExpires, a.permissions
+	controlOwner := map[string]any{"active": false}
+	if a.controlOwnerToken != "" {
+		if owner := a.sessions[a.controlOwnerToken]; owner != nil {
+			controlOwner = map[string]any{"active": true, "sessionId": owner.ID, "name": owner.Name}
+		}
+	}
 	a.mu.RUnlock()
 	ip := localIPv4()
 	directAddress := fmt.Sprintf("http://%s:%d", ip, remotePort)
-	pairURI := fmt.Sprintf("lctremote://pair?v=1&a=%s&p=%s&e=%d&d=%s&target=windows", url.QueryEscape(directAddress), url.QueryEscape(pin), pinExpires.Unix(), url.QueryEscape(a.deviceID))
+	pairURI := fmt.Sprintf("dexk://pair?v=1&a=%s&p=%s&e=%d&d=%s&target=windows", url.QueryEscape(directAddress), url.QueryEscape(pin), pinExpires.Unix(), url.QueryEscape(a.deviceID))
 	return map[string]any{
 		"appName": appName, "version": appVersion, "active": active,
 		"deviceId": a.deviceID, "pin": pin, "pinExpiresAt": pinExpires,
 		"directAddress": directAddress, "pairURI": pairURI,
-		"permissions": perms, "sessions": sessions, "logs": logs,
+		"permissions": perms, "sessions": sessions, "logs": logs, "controlOwner": controlOwner,
 		"captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load(),
 		"frameSequence": a.frameSeq.Load(), "droppedFrames": a.dropped.Load(),
 		"uptimeSeconds":     int64(time.Since(a.startedAt).Seconds()),
 		"receivedDirectory": incomingDirectory(),
-		"build":             map[string]any{"commit": buildCommit, "time": buildTime, "channel": buildChannel, "codeSigned": false},
+		"build":             map[string]any{"commit": buildCommit, "time": buildTime, "channel": buildChannel, "codeSigned": buildSigned == "true"},
 		"security":          map[string]any{"consentRequired": true, "unattendedAccess": false, "autoStart": false, "controlDefault": false, "fileDefault": false, "pinLifetimeSeconds": int(pinLifetime.Seconds())},
 	}
 }
@@ -553,9 +587,9 @@ func validateInputEvent(e InputEvent) error {
 		if e.Button != "left" && e.Button != "right" && e.Button != "middle" {
 			return errors.New("unknown mouse button")
 		}
-	case "wheel":
+	case "wheel", "hwheel":
 		if e.Delta < -2400 || e.Delta > 2400 {
-			return errors.New("wheel delta out of range")
+			return errors.New("scroll delta out of range")
 		}
 	case "key":
 		if e.Key == 0 || e.Key > 255 {
@@ -573,12 +607,12 @@ func validateInputEvent(e InputEvent) error {
 }
 
 func (a *App) setAdminCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: "LCT-Admin", Value: a.adminToken, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 86400})
+	http.SetCookie(w, &http.Cookie{Name: "Dexk-Admin", Value: a.adminToken, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 86400})
 }
 
 func (a *App) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 	return loopbackOnly(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie("LCT-Admin")
+		c, err := r.Cookie("Dexk-Admin")
 		if err != nil || c.Value != a.adminToken {
 			http.Error(w, "admin session required", http.StatusUnauthorized)
 			return
@@ -652,6 +686,7 @@ func (a *App) hostMux() http.Handler {
 		}
 		a.mu.Lock()
 		a.active = false
+		a.controlOwnerToken = ""
 		a.sessions = map[string]*Session{}
 		a.pin = newPIN()
 		a.pinExpires = time.Now().Add(pinLifetime)
@@ -672,8 +707,12 @@ func (a *App) hostMux() http.Handler {
 		a.mu.Lock()
 		a.permissions = p
 		if !p.Control {
+			if a.controlOwnerToken != "" {
+				a.releaseControlLocked(a.controlOwnerToken)
+			}
 			for _, session := range a.sessions {
 				session.Mode = "pointer"
+				session.ControlOwner = false
 			}
 		}
 		a.mu.Unlock()
@@ -695,6 +734,7 @@ func (a *App) hostMux() http.Handler {
 		a.mu.Lock()
 		for token, s := range a.sessions {
 			if s.ID == req.ID {
+				a.releaseControlLocked(token)
 				delete(a.sessions, token)
 				a.logs = append(a.logs, LogEntry{Time: time.Now(), Level: "info", Message: "Disconnected session: " + s.Name})
 			}
@@ -882,8 +922,14 @@ func (a *App) remoteMux() http.Handler {
 		}
 		a.mu.RLock()
 		active, perms := a.active, a.permissions
+		controlOwner := map[string]any{"active": false}
+		if a.controlOwnerToken != "" {
+			if owner := a.sessions[a.controlOwnerToken]; owner != nil {
+				controlOwner = map[string]any{"active": true, "sessionId": owner.ID, "name": owner.Name}
+			}
+		}
 		a.mu.RUnlock()
-		jsonResponse(w, 200, map[string]any{"active": active, "permissions": perms, "session": s, "participants": a.cursorSnapshot(), "frameSequence": a.frameSeq.Load(), "captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load()})
+		jsonResponse(w, 200, map[string]any{"active": active, "permissions": perms, "session": s, "participants": a.cursorSnapshot(), "controlOwner": controlOwner, "frameSequence": a.frameSeq.Load(), "captureFps": a.captureFPS.Load(), "captureMs": a.captureMS.Load()})
 	})
 	mux.HandleFunc("/api/remote/mode", func(w http.ResponseWriter, r *http.Request) {
 		s, err := a.authenticate(r)
@@ -913,10 +959,25 @@ func (a *App) remoteMux() http.Handler {
 			http.Error(w, "session ended", 401)
 			return
 		}
-		if req.Mode == "control" && !a.permissions.Control {
-			a.mu.Unlock()
-			http.Error(w, "remote control disabled by host", 403)
-			return
+		if req.Mode == "control" {
+			if !a.permissions.Control {
+				a.mu.Unlock()
+				http.Error(w, "remote control disabled by host", 403)
+				return
+			}
+			if a.controlOwnerToken != "" && a.controlOwnerToken != s.Token {
+				ownerName := "another participant"
+				if owner := a.sessions[a.controlOwnerToken]; owner != nil {
+					ownerName = owner.Name
+				}
+				a.mu.Unlock()
+				http.Error(w, "control is currently in use by "+ownerName, 409)
+				return
+			}
+			a.controlOwnerToken = s.Token
+			cur.ControlOwner = true
+		} else {
+			a.releaseControlLocked(s.Token)
 		}
 		cur.Mode = req.Mode
 		cur.LastActivity = time.Now()
@@ -985,10 +1046,10 @@ func (a *App) remoteMux() http.Handler {
 			}
 		}
 		a.mu.RLock()
-		allowed := a.permissions.Control
+		allowed := a.permissions.Control && a.controlOwnerToken == s.Token
 		a.mu.RUnlock()
 		if !allowed {
-			http.Error(w, "remote control disabled by host", 403)
+			http.Error(w, "control lease is not active", 409)
 			return
 		}
 		if e.Type != "pulse" {
@@ -1089,6 +1150,7 @@ func (a *App) remoteMux() http.Handler {
 			token = r.URL.Query().Get("token")
 		}
 		a.mu.Lock()
+		a.releaseControlLocked(token)
 		delete(a.sessions, token)
 		a.mu.Unlock()
 		a.addLog("info", "Remote session disconnected: "+s.Name)
@@ -1138,7 +1200,7 @@ func saveIncomingFile(header *multipart.FileHeader, src multipart.File) (string,
 		base := strings.TrimSuffix(name, ext)
 		path = filepath.Join(dir, fmt.Sprintf("%s-%s%s", base, time.Now().Format("20060102-150405"), ext))
 	}
-	tmp, err := os.CreateTemp(dir, ".lct-upload-*.part")
+	tmp, err := os.CreateTemp(dir, ".dexk-upload-*.part")
 	if err != nil {
 		return "", err
 	}

@@ -73,7 +73,7 @@ var clipText string
 
 func setClipboardText(t string) error   { clipText = t; return nil }
 func getClipboardText() (string, error) { return clipText, nil }
-func appDataDirectory() string          { return filepath.Join(os.TempDir(), "LCTRemoteAssist") }
+func appDataDirectory() string          { return filepath.Join(os.TempDir(), "Texiol", "Dexk") }
 func incomingDirectory() string         { return filepath.Join(appDataDirectory(), "Received Files") }
 func openAppWindow(url string) error {
 	for _, cmd := range []string{"xdg-open", "open"} {

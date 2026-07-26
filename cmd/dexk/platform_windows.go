@@ -41,6 +41,7 @@ const (
 	MOUSEEVENTF_MIDDLEDOWN = 0x0020
 	MOUSEEVENTF_MIDDLEUP   = 0x0040
 	MOUSEEVENTF_WHEEL      = 0x0800
+	MOUSEEVENTF_HWHEEL     = 0x1000
 	INPUT_MOUSE            = 0
 	INPUT_KEYBOARD         = 1
 	KEYEVENTF_KEYUP        = 0x0002
@@ -152,6 +153,7 @@ var (
 	pReleaseDC                  = user32.NewProc("ReleaseDC")
 	pSetCursorPos               = user32.NewProc("SetCursorPos")
 	pGetCursorInfo              = user32.NewProc("GetCursorInfo")
+	pGetCursorPos               = user32.NewProc("GetCursorPos")
 	pDrawIconEx                 = user32.NewProc("DrawIconEx")
 	pSendInput                  = user32.NewProc("SendInput")
 	pMessageBoxW                = user32.NewProc("MessageBoxW")
@@ -466,6 +468,8 @@ func applyInput(e InputEvent) error {
 		return sendInputEvents([]INPUT{mouseInput(0, 0, 0, flag)})
 	case "wheel":
 		return sendInputEvents([]INPUT{mouseInput(0, 0, uint32(e.Delta), MOUSEEVENTF_WHEEL)})
+	case "hwheel":
+		return sendInputEvents([]INPUT{mouseInput(0, 0, uint32(e.Delta), MOUSEEVENTF_HWHEEL)})
 	case "key":
 		flags := uint32(0)
 		if !e.Down {
@@ -566,9 +570,9 @@ func getClipboardText() (string, error) {
 
 func appDataDirectory() string {
 	if v := os.Getenv("LOCALAPPDATA"); v != "" {
-		return filepath.Join(v, "LCTRemoteAssist")
+		return filepath.Join(v, "Texiol", "Dexk")
 	}
-	return filepath.Join(os.TempDir(), "LCTRemoteAssist")
+	return filepath.Join(os.TempDir(), "Texiol", "Dexk")
 }
 
 func incomingDirectory() string {
@@ -576,7 +580,7 @@ func incomingDirectory() string {
 	if home == "" {
 		return filepath.Join(appDataDirectory(), "Received Files")
 	}
-	return filepath.Join(home, "Downloads", "LCT Remote Assist")
+	return filepath.Join(home, "Downloads", "Texiol's Dexk")
 }
 
 func openAppWindow(url string) error {
@@ -617,7 +621,7 @@ func runCursorOverlay() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	instance, _, _ := pGetModuleHandleW.Call(0)
-	className, _ := syscall.UTF16PtrFromString("LCTRemoteCursorOverlayV7")
+	className, _ := syscall.UTF16PtrFromString("TexiolDexkCursorOverlayV1")
 	overlayWndProc = syscall.NewCallback(cursorOverlayProc)
 	bg, _, _ := pCreateSolidBrush.Call(overlayKeyColor)
 	wc := WNDCLASSEXW{
@@ -693,15 +697,25 @@ func cursorOverlayProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr
 func drawOverlayCursor(hdc uintptr, c CursorVisual) {
 	x := int32(clamp01(c.X) * float64(maxInt(1, screenWidth()-1)))
 	y := int32(clamp01(c.Y) * float64(maxInt(1, screenHeight()-1)))
+	if c.SharedSystemCursor {
+		var point POINT
+		if ok, _, _ := pGetCursorPos.Call(uintptr(unsafe.Pointer(&point))); ok != 0 {
+			x, y = point.X, point.Y
+		}
+	}
 	color := colorRef(c.Color)
 	pen, _, _ := pCreatePen.Call(PS_SOLID, 2, color)
 	brush, _, _ := pCreateSolidBrush.Call(color)
 	oldPen, _, _ := pSelectObject.Call(hdc, pen)
 	oldBrush, _, _ := pSelectObject.Call(hdc, brush)
-	pts := []POINT{{x, y}, {x + 2, y + 23}, {x + 8, y + 17}, {x + 13, y + 29}, {x + 19, y + 26}, {x + 13, y + 14}, {x + 23, y + 13}}
-	pPolygon.Call(hdc, uintptr(unsafe.Pointer(&pts[0])), uintptr(len(pts)))
-	if c.Mode == "control" {
-		pEllipse.Call(hdc, uintptr(x-8), uintptr(y-8), uintptr(x+12), uintptr(y+12))
+	if c.SharedSystemCursor {
+		// Windows exposes one real system cursor. In Control mode we draw only a
+		// participant halo and label around that shared cursor, not a second arrow.
+		// Independent coloured arrows are reserved for Pointer mode.
+		pEllipse.Call(hdc, uintptr(x-13), uintptr(y-13), uintptr(x+13), uintptr(y+13))
+	} else {
+		pts := []POINT{{x, y}, {x + 2, y + 23}, {x + 8, y + 17}, {x + 13, y + 29}, {x + 19, y + 26}, {x + 13, y + 14}, {x + 23, y + 13}}
+		pPolygon.Call(hdc, uintptr(unsafe.Pointer(&pts[0])), uintptr(len(pts)))
 	}
 	if c.Pulse > 0 {
 		age := time.Now().UnixMilli() - c.Pulse
@@ -715,10 +729,10 @@ func drawOverlayCursor(hdc uintptr, c CursorVisual) {
 	if len([]rune(label)) > 22 {
 		label = string([]rune(label)[:22])
 	}
-	if c.Mode == "control" {
-		label += " · Control"
+	if c.SharedSystemCursor {
+		label += " · controlling"
 	} else {
-		label += " · Pointer"
+		label += " · guide pointer"
 	}
 	wide, _ := syscall.UTF16FromString(label)
 	pTextOutW.Call(hdc, uintptr(x+18), uintptr(y+24), uintptr(unsafe.Pointer(&wide[0])), uintptr(len(wide)-1))

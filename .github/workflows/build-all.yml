@@ -24,8 +24,8 @@ jobs:
         run: ./build-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: LCTRemoteAssist-v0.9.2-Windows
-          path: dist/LCTRemoteAssist-ControllerOnly-v0.9.2.exe
+          name: Texiol-Dexk-v1.0.0-Windows
+          path: dist/Texiol-Dexk-v1.0.0.exe
           if-no-files-found: error
 
   android:
@@ -55,7 +55,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          KEYSTORE="$RUNNER_TEMP/lctremote-release.jks"
+          KEYSTORE="$RUNNER_TEMP/dexk-release.jks"
           if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
             if [[ -z "${ANDROID_KEYSTORE_PASSWORD_SECRET:-}" || -z "${ANDROID_KEY_ALIAS_SECRET:-}" || -z "${ANDROID_KEY_PASSWORD_SECRET:-}" ]]; then
               echo "Android signing secrets are incomplete" >&2
@@ -67,8 +67,8 @@ jobs:
             KEY_PASS="$ANDROID_KEY_PASSWORD_SECRET"
             SIGNING_MODE="persistent-release-key"
           else
-            STORE_PASS="LCT-CI-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-            KEY_ALIAS="lctremote-ci"
+            STORE_PASS="DEXK-CI-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            KEY_ALIAS="dexk-ci"
             KEY_PASS="$STORE_PASS"
             keytool -genkeypair -noprompt \
               -keystore "$KEYSTORE" \
@@ -76,7 +76,7 @@ jobs:
               -keypass "$KEY_PASS" \
               -alias "$KEY_ALIAS" \
               -keyalg RSA -keysize 4096 -validity 3650 \
-              -dname "CN=LCT Remote CI Evaluation, OU=Engineering, O=La Confianza Technologies, C=IN"
+              -dname "CN=Dexk CI Evaluation, OU=Engineering, O=Texiol, C=IN"
             SIGNING_MODE="ephemeral-evaluation-key"
           fi
           {
@@ -115,18 +115,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../dist/android
-          cp app/build/outputs/apk/release/app-release.apk ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk
-          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.aab
-          sha256sum ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk > ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk.sha256
-          sha256sum ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.aab > ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.aab.sha256
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/Texiol-Dexk-Mobile-v1.0.0.aab
+          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk > ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk.sha256
+          sha256sum ../dist/android/Texiol-Dexk-Mobile-v1.0.0.aab > ../dist/android/Texiol-Dexk-Mobile-v1.0.0.aab.sha256
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/Texiol-Dexk-Mobile-v1.0.0.apk
           printf 'Signing mode: %s\n' "$ANDROID_SIGNING_MODE" > ../dist/android/SIGNING_MODE.txt
 
       - name: Build summary
         shell: bash
         run: |
           {
-            echo "## Android controller-only output"
+            echo "## Android controller output"
             echo ""
             echo "- Phone hosting and phone-screen mirroring are removed."
             echo "- Mobile QR generation is removed."
@@ -139,6 +139,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LCTRemote-Mobile-Controller-v0.9.2
+          name: Texiol-Dexk-Mobile-v1.0.0
           path: dist/android/*
           if-no-files-found: error
