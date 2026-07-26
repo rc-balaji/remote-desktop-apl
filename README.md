@@ -1,32 +1,86 @@
-# LCT Remote Assist v0.8.1 Pairing RC
+# LCT Remote Assist v0.9.0 — Universal Pairing RC
 
-A consent-first LAN/VPN remote-support release for Windows-to-Windows and Android-to-Windows sessions.
+A single-repository remote-support release candidate containing:
 
-## New in v0.8.1
+- Windows receiver and PC-to-PC controller shell.
+- Android controller for Windows.
+- Android Host beta for PC-to-phone viewing and consent-based interaction.
+- QR generation and QR scanning on both Windows and Android.
 
-- QR pairing from the Windows Receive page.
-- ZXing Android QR scanner compile fix for `4.3.0`.
-- Android QR scanner and pairing deep links.
-- Scrollable mobile pre-session page with safe-area handling.
-- Direct-touch tap/drag/right-click accuracy improvements.
-- Expiring one-time PIN remains mandatory, followed by visible Windows approval.
+## Pairing model
 
-## Run
+### Windows receives
 
-1. Start the Windows EXE.
-2. Open Receive and click Start receiving.
-3. In the Android app, select Scan pairing QR.
-4. Confirm the detected Windows device.
-5. Approve the native request on Windows.
+1. Open the Windows app.
+2. Choose **Receive** and start receiving.
+3. Windows shows an expiring QR and PIN.
+4. Android scans the QR, or another Windows PC uses **Connect → Scan pairing QR**.
+5. Windows displays final approval.
 
-## Network boundary
+### Android receives — Host beta
 
-This evaluation release is for the same trusted LAN or a trusted VPN. Do not expose the listening port directly to the public internet.
+1. Open the Android app and choose **Start Android Host**.
+2. Approve Android's screen-sharing prompt.
+3. Optionally enable the **LCT Remote interaction service** for taps, swipes, Back, Home, and text input.
+4. Android shows an expiring QR and PIN.
+5. A Windows PC or another Android device scans the QR.
+6. Keep LCT Remote visible on the phone for the final approval prompt.
 
-## Android APK
+## Important Android Host limitations
 
-Push this complete repository to GitHub and run the root `Build Windows and Android` workflow. Download the `LCTRemoteMobile-v0.8.1-debug-apk` artifact and extract `app-debug.apk`.
+Android Host is a beta LAN/VPN implementation:
 
-## Reverse mobile control
+- It requires explicit MediaProjection screen-sharing consent for each host run.
+- Touch control requires the user to enable the accessibility interaction service.
+- If the interaction service is disabled, the session remains view-only.
+- Keep the Android app open while approving a new connection.
+- Do not expose ports 45911 or 45921 directly to the public internet.
 
-The Android application is a controller in v0.8; it is not an Android host. PC-to-Android control requires a separate, explicitly consented Android Host implementation.
+## Repository layout
+
+```text
+cmd/lctremote/                  Windows engine and browser shell
+android-controller/             Android controller + Android Host beta
+.github/workflows/build-all.yml Builds EXE and APK
+.github/workflows/build-signed-release.yml
+                                Optional Authenticode Windows release
+winres/                         Windows resource metadata
+```
+
+## Build both products in GitHub Actions
+
+Open:
+
+```text
+Actions → Build Windows and Android → Run workflow
+```
+
+Artifacts:
+
+```text
+LCTRemoteAssist-v0.9.0-Windows
+LCTRemoteMobile-v0.9.0-debug-apk
+```
+
+## Signed Windows workflow
+
+The signed workflow no longer references `secrets.*` directly in a step condition. Certificate secrets are mapped to job environment variables and the conditions check `env.WINDOWS_CERTIFICATE_BASE64`.
+
+Optional repository secrets:
+
+```text
+WINDOWS_CERTIFICATE_BASE64
+WINDOWS_CERTIFICATE_PASSWORD
+```
+
+Without these secrets, the workflow produces an explicitly marked unsigned evaluation build.
+
+## Android launch hardening
+
+v0.9 removes API-30-only window classes from the launcher path, uses a scrollable native home screen, and records uncaught failures privately at:
+
+```text
+Android app private files/last_crash.txt
+```
+
+A startup exception is caught and rendered as a diagnostic screen instead of silently closing the activity.

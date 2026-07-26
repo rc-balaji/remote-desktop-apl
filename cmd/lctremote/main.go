@@ -27,7 +27,7 @@ import (
 
 const (
 	appName       = "LCT Remote Assist"
-	appVersion    = "0.8.1 Pairing RC"
+	appVersion    = "0.9.0 Universal Pairing RC"
 	hostUIPort    = 45910
 	remotePort    = 45911
 	maxUploadSize = 100 << 20
@@ -444,7 +444,7 @@ func (a *App) statusPayload() map[string]any {
 	a.mu.RUnlock()
 	ip := localIPv4()
 	directAddress := fmt.Sprintf("http://%s:%d", ip, remotePort)
-	pairURI := fmt.Sprintf("lctremote://pair?v=1&a=%s&p=%s&e=%d&d=%s", url.QueryEscape(directAddress), url.QueryEscape(pin), pinExpires.Unix(), url.QueryEscape(a.deviceID))
+	pairURI := fmt.Sprintf("lctremote://pair?v=1&a=%s&p=%s&e=%d&d=%s&target=windows", url.QueryEscape(directAddress), url.QueryEscape(pin), pinExpires.Unix(), url.QueryEscape(a.deviceID))
 	return map[string]any{
 		"appName": appName, "version": appVersion, "active": active,
 		"deviceId": a.deviceID, "pin": pin, "pinExpiresAt": pinExpires,
@@ -711,6 +711,7 @@ func (a *App) hostMux() http.Handler {
 			Address string `json:"address"`
 			Name    string `json:"name"`
 			Quality string `json:"quality"`
+			PIN     string `json:"pin"`
 		}
 		if err := decodeJSON(r, &req); err != nil {
 			http.Error(w, err.Error(), 400)
@@ -732,6 +733,10 @@ func (a *App) hostMux() http.Handler {
 		q.Set("client", "desktop")
 		q.Set("name", req.Name)
 		q.Set("quality", req.Quality)
+		if strings.TrimSpace(req.PIN) != "" {
+			q.Set("pairPin", strings.TrimSpace(req.PIN))
+			q.Set("autoPair", "1")
+		}
 		u.RawQuery = q.Encode()
 		if err := openAppWindow(u.String()); err != nil {
 			http.Error(w, err.Error(), 500)

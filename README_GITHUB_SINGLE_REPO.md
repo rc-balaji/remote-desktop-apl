@@ -1,21 +1,7 @@
-# Single Git repository layout
+# Single Git Repository
 
-This repository contains both products:
+Upload the contents of this directory to the repository root. Do not nest the project inside another folder.
 
-- `cmd/lctremote` — Windows host/controller engine and desktop browser shell.
-- `android-controller` — Android controller application.
+Run **Actions → Build Windows and Android**. The workflow builds the Windows EXE from `cmd/lctremote` and the Android APK from `android-controller`.
 
-Use the root workflow:
-
-`Actions → Build Windows and Android → Run workflow`
-
-It publishes two artifacts:
-
-- `LCTRemoteAssist-v0.8.1-Windows`
-- `LCTRemoteMobile-v0.8.1-debug-apk`
-
-The Android v0.8.1 source includes the ZXing QR compile correction:
-
-```java
-integrator.setDesiredBarcodeFormats(BarcodeFormat.QR_CODE.name());
-```
+The signed Windows workflow accepts optional certificate secrets through job environment variables, avoiding the invalid direct `secrets.*` step condition that failed in v0.8.1.

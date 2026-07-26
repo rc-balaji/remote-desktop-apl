@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-let state=null,busy=false,lastPairURI='';
+let state=null,busy=false,lastPairURI='',qrStream=null,qrScanTimer=null,qrFacing='environment';
 const RECENT_KEY='lct.remote.recents.v8';
 
 function escapeHtml(s){return String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
@@ -11,6 +11,31 @@ function saveRecent(address,name='Windows desktop',quality='balanced'){let items
 function clearRecents(){localStorage.removeItem(RECENT_KEY);renderRecents()}
 function relativeTime(value){const d=new Date(value),seconds=Math.max(1,Math.round((Date.now()-d)/1000));if(seconds<60)return 'just now';if(seconds<3600)return `${Math.floor(seconds/60)}m ago`;if(seconds<86400)return `${Math.floor(seconds/3600)}h ago`;return `${Math.floor(seconds/86400)}d ago`}
 function normalizeAddress(raw){let value=String(raw||'').trim();if(!value)return '';value=value.replace(/^https?:\/\//i,'').replace(/\/$/,'');if(!/:\d+$/.test(value))value+=':45911';return value}
+function parsePairingLink(raw){
+  const value=String(raw||'').trim();
+  if(!value)throw new Error('Pairing link is empty');
+  let url;
+  try{url=new URL(value)}catch{throw new Error('This is not a valid pairing link')}
+  if(url.protocol!=='lctremote:'||url.hostname!=='pair')throw new Error('This is not an LCT Remote pairing QR');
+  const address=url.searchParams.get('a')||'',pin=url.searchParams.get('p')||'',expiry=Number(url.searchParams.get('e')||0);
+  if(!address||!/^[0-9]{8}$/.test(pin))throw new Error('The pairing QR is incomplete');
+  if(expiry&&Math.floor(Date.now()/1000)>expiry)throw new Error('This pairing QR has expired');
+  return {address:normalizeAddress(address),pin,target:url.searchParams.get('target')||'windows',device:url.searchParams.get('d')||''};
+}
+function applyPairingLink(raw){const pair=parsePairingLink(raw);$('#connectAddress').value=pair.address;$('#connectPin').value=pair.pin;$('#connectMessage').textContent=`Ready to connect to ${pair.target==='android'?'Android phone':'remote device'}${pair.device?' '+pair.device:''}.`;page('connect');toast('Pairing details loaded','success');return pair}
+async function pastePairingLink(){try{const raw=await navigator.clipboard.readText();applyPairingLink(raw)}catch(e){toast(e.message||'Clipboard access was blocked','error')}}
+function stopQrScanner(){if(qrScanTimer){clearInterval(qrScanTimer);qrScanTimer=null}if(qrStream){qrStream.getTracks().forEach(t=>t.stop());qrStream=null}$('#qrCamera').srcObject=null;$('#qrScannerModal').classList.add('hidden')}
+async function startQrScanner(){
+  if(!('BarcodeDetector' in window)){toast('This Edge/Chrome version cannot scan QR directly. Use Paste pairing link instead.','error');return}
+  let supported=[];try{supported=await BarcodeDetector.getSupportedFormats()}catch{}
+  if(!supported.includes('qr_code')){toast('QR scanning is not supported by this browser camera engine','error');return}
+  stopQrScanner();$('#qrScannerModal').classList.remove('hidden');$('#qrScannerMessage').textContent='Starting camera…';
+  try{
+    qrStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:qrFacing},width:{ideal:1280},height:{ideal:720}},audio:false});
+    const video=$('#qrCamera');video.srcObject=qrStream;await video.play();const detector=new BarcodeDetector({formats:['qr_code']});$('#qrScannerMessage').textContent='Point the camera at the receiver QR.';
+    let scanning=false;qrScanTimer=setInterval(async()=>{if(scanning||video.readyState<2)return;scanning=true;try{const codes=await detector.detect(video);if(codes.length){const raw=codes[0].rawValue||'';applyPairingLink(raw);stopQrScanner()}}catch(e){$('#qrScannerMessage').textContent=e.message||'Unable to read this QR'}finally{scanning=false}},250);
+  }catch(e){stopQrScanner();toast(e.message||'Camera permission was not granted','error')}
+}
 async function pasteInto(input){try{const value=await navigator.clipboard.readText();input.value=value.trim();input.focus();toast('Address pasted')}catch{toast('Clipboard access was blocked','error')}}
 
 function permissionRows(p){const rows=[
@@ -37,7 +62,7 @@ function render(){if(!state)return;const active=state.active,sessions=state.sess
   $('#homeReceiveToggle').textContent=active?'Stop receiving':'Start receiving';$('#homeReceiveToggle').className=`${active?'danger-button':'secondary-button'} wide`;
   $('#receiveToggle').textContent=active?'Stop receiving':'Start receiving';$('#receiveToggle').className=active?'danger-button':'primary-button';
   $('#receiveStateText').textContent=active?'Ready for connection':'Paused';$('#receiveStateDetail').textContent=active?'Share the address and one-time PIN. Every request still needs approval.':'Start receiving to create fresh connection credentials.';$('#receivePulse').classList.toggle('live',active);
-  $('#address').value=state.directAddress;$('#pin').value=state.pin;$('#deviceId').value=state.deviceId;$('#receivedDirectory').textContent=state.receivedDirectory||'—';$('#pinExpiry').textContent=pinCountdown(state.pinExpiresAt);const build=state.build||{};$('#buildChannel').textContent=build.codeSigned?'Trusted signed release':'Unsigned evaluation';$('#buildVersion').textContent=state.version||'v0.8.1';$('#settingsBuildChannel').textContent=build.channel||'unknown';$('#settingsBuildCommit').textContent=(build.commit||'development').slice(0,16);$('#signatureBadge').textContent=build.codeSigned?'Signed':'Unsigned';$('#signatureBadge').className=`soft-badge ${build.codeSigned?'live':'warning'}`;
+  $('#address').value=state.directAddress;$('#pin').value=state.pin;$('#deviceId').value=state.deviceId;$('#receivedDirectory').textContent=state.receivedDirectory||'—';$('#pinExpiry').textContent=pinCountdown(state.pinExpiresAt);const build=state.build||{};$('#buildChannel').textContent=build.codeSigned?'Trusted signed release':'Unsigned evaluation';$('#buildVersion').textContent=state.version||'v0.9.0';$('#settingsBuildChannel').textContent=build.channel||'unknown';$('#settingsBuildCommit').textContent=(build.commit||'development').slice(0,16);$('#signatureBadge').textContent=build.codeSigned?'Signed':'Unsigned';$('#signatureBadge').className=`soft-badge ${build.codeSigned?'live':'warning'}`;
   const qr=$('#pairingQr'),placeholder=$('#qrPlaceholder'),badge=$('#pairingBadge');badge.textContent=active?'Ready to scan':'Paused';badge.className=`soft-badge ${active?'live':''}`;qr.classList.toggle('visible',active);placeholder.classList.toggle('hidden',active);$('#copyPairLink').disabled=!active;$('#downloadPairQr').disabled=!active;if(active&&state.pairURI&&state.pairURI!==lastPairURI){lastPairURI=state.pairURI;qr.src=`/api/host/pair-qr.svg?pin=${encodeURIComponent(state.pin)}&t=${Date.now()}`}if(!active){lastPairURI='';qr.removeAttribute('src')}
   $('#permissionPage').innerHTML=permissionRows(state.permissions);$('#receivePermissionSummary').innerHTML=capabilityRows(state.permissions);bindPermissions();
   $('#diagFps').textContent=state.captureFps;$('#diagMs').textContent=state.captureMs;$('#diagSeq').textContent=state.frameSequence;$('#diagUptime').textContent=`${Math.floor(state.uptimeSeconds/60)}m`;
@@ -45,14 +70,15 @@ function render(){if(!state)return;const active=state.active,sessions=state.sess
 }
 async function refresh(){try{state=await api('/api/host/status');render()}catch(e){$('#engineState').textContent='Engine unavailable';toast('Background engine unavailable','error')}}
 async function toggleReceiving(){if(busy)return;busy=true;try{state=await api(state?.active?'/api/host/stop':'/api/host/start',{method:'POST'});render();toast(state.active?'Receiving started':'Receiving stopped',state.active?'success':'info')}catch(e){toast(e.message,'error')}finally{busy=false}}
-async function launchController(address,name='Windows desktop',quality='balanced'){const normalized=normalizeAddress(address);if(!normalized){toast('Enter the remote computer address','error');return false}try{await api('/api/host/open-controller',{method:'POST',body:JSON.stringify({address:normalized,name,quality})});saveRecent(normalized,name,quality);toast('PC controller opened','success');return true}catch(e){toast(e.message,'error');return false}}
+async function launchController(address,name='Windows desktop',quality='balanced',pin=''){const normalized=normalizeAddress(address);if(!normalized){toast('Enter the remote device address','error');return false}try{await api('/api/host/open-controller',{method:'POST',body:JSON.stringify({address:normalized,name,quality,pin:String(pin||'').trim()})});saveRecent(normalized,name,quality);toast('Controller opened','success');return true}catch(e){toast(e.message,'error');return false}}
 function bindGo(){$$('[data-go]').forEach(el=>el.onclick=()=>page(el.dataset.go))}
 
 $$('.nav-item').forEach(b=>b.onclick=()=>page(b.dataset.page));bindGo();
 $('#homeReceiveToggle').onclick=toggleReceiving;$('#receiveToggle').onclick=toggleReceiving;
 $('#homeConnectBtn').onclick=()=>launchController($('#homeRemoteAddress').value);
-$('#launchControllerBtn').onclick=async()=>{const button=$('#launchControllerBtn');button.disabled=true;$('#connectMessage').textContent='Opening a dedicated controller window…';const ok=await launchController($('#connectAddress').value,$('#connectName').value.trim()||'Windows desktop',$('#connectQuality').value);$('#connectMessage').textContent=ok?'Controller window opened. Enter the remote PIN there.':'';button.disabled=false};
+$('#launchControllerBtn').onclick=async()=>{const button=$('#launchControllerBtn');button.disabled=true;$('#connectMessage').textContent='Opening a dedicated controller window…';const ok=await launchController($('#connectAddress').value,$('#connectName').value.trim()||'Windows desktop',$('#connectQuality').value,$('#connectPin').value);$('#connectMessage').textContent=ok?'Controller window opened. Enter the remote PIN there.':'';button.disabled=false};
 $('#pasteHomeAddress').onclick=()=>pasteInto($('#homeRemoteAddress'));$('#pasteConnectAddress').onclick=()=>pasteInto($('#connectAddress'));
+$('#scanConnectQr').onclick=startQrScanner;$('#pastePairLink').onclick=pastePairingLink;$('#clearConnectPin').onclick=()=>{$('#connectPin').value='';$('#connectPin').focus()};$('#closeQrScanner').onclick=stopQrScanner;$('#cancelQrScanner').onclick=stopQrScanner;$('#switchQrCamera').onclick=()=>{qrFacing=qrFacing==='environment'?'user':'environment';startQrScanner()};$('#qrScannerModal').onclick=e=>{if(e.target.id==='qrScannerModal')stopQrScanner()};
 $('#clearRecents').onclick=()=>{clearRecents();toast('Recent computers cleared')};
 $('#copyPairLink').onclick=async()=>{if(!state?.active||!state?.pairURI)return;try{await navigator.clipboard.writeText(state.pairURI);toast('Pairing link copied','success')}catch{toast('Clipboard access was blocked','error')}};
 $('#downloadPairQr').onclick=()=>{if(!state?.active)return;const a=document.createElement('a');a.href=`/api/host/pair-qr.svg?download=1&t=${Date.now()}`;a.download=`LCT-Remote-${state.deviceId}-pairing.svg`;document.body.appendChild(a);a.click();a.remove();toast('QR code saved','success')};

@@ -1,50 +1,86 @@
 name: Build and Sign Windows Release
+
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
+    tags:
+      - 'v*'
+
 permissions:
   contents: read
+
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version: '1.23.x'
           cache: false
+
       - name: Test
         run: go test ./...
+
       - name: Generate Windows resources
         shell: pwsh
         run: |
           go install github.com/tc-hib/go-winres@v0.3.3
           go-winres make --in winres/winres.json --out cmd/lctremote/rsrc
-      - name: Build
+
+      - name: Build Windows executable
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           $commit = "${{ github.sha }}".Substring(0,12)
           $time = (Get-Date).ToUniversalTime().ToString("o")
-          go build -trimpath -buildvcs=false -ldflags "-H=windowsgui -X main.buildCommit=$commit -X main.buildTime=$time -X main.buildChannel=signed-release" -o dist/LCTRemoteAssist-Pairing-v0.8.1.exe ./cmd/lctremote
+          go build -trimpath -buildvcs=false -ldflags "-H=windowsgui -X main.buildCommit=$commit -X main.buildTime=$time -X main.buildChannel=signed-release" -o dist/LCTRemoteAssist-Universal-v0.9.0.exe ./cmd/lctremote
+
       - name: Import code-signing certificate
-        if: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 != '' }}
+        if: ${{ env.WINDOWS_CERTIFICATE_BASE64 != '' }}
         shell: pwsh
         run: |
-          [IO.File]::WriteAllBytes("certificate.pfx", [Convert]::FromBase64String("${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}"))
+          [IO.File]::WriteAllBytes(
+            "certificate.pfx",
+            [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64)
+          )
+
       - name: Authenticode sign and timestamp
-        if: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 != '' }}
+        if: ${{ env.WINDOWS_CERTIFICATE_BASE64 != '' }}
         shell: pwsh
         run: |
-          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Sort-Object FullName -Descending | Select-Object -First 1).FullName
-          & $signtool sign /fd SHA256 /f certificate.pfx /p "${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}" /tr http://timestamp.digicert.com /td SHA256 dist/LCTRemoteAssist-Pairing-v0.8.1.exe
-          & $signtool verify /pa /v dist/LCTRemoteAssist-Pairing-v0.8.1.exe
+          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1).FullName
+          if (-not $signtool) { throw "signtool.exe was not found" }
+          & $signtool sign /fd SHA256 /f certificate.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 dist/LCTRemoteAssist-Universal-v0.9.0.exe
+          if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed" }
+          & $signtool verify /pa /v dist/LCTRemoteAssist-Universal-v0.9.0.exe
+          if ($LASTEXITCODE -ne 0) { throw "Signature verification failed" }
+
+      - name: Mark unsigned evaluation build
+        if: ${{ env.WINDOWS_CERTIFICATE_BASE64 == '' }}
+        shell: pwsh
+        run: |
+          "No certificate secret was configured. This artifact is an unsigned evaluation build." |
+            Out-File dist/UNSIGNED_BUILD.txt -Encoding utf8
+
+      - name: Remove temporary certificate
+        if: ${{ always() }}
+        shell: pwsh
+        run: Remove-Item certificate.pfx -Force -ErrorAction SilentlyContinue
+
       - name: Generate checksums
         shell: pwsh
         run: |
-          (Get-FileHash dist/LCTRemoteAssist-Pairing-v0.8.1.exe -Algorithm SHA256).Hash.ToLower() | Out-File dist/LCTRemoteAssist-Pairing-v0.8.1.exe.sha256 -Encoding ascii
+          (Get-FileHash dist/LCTRemoteAssist-Universal-v0.9.0.exe -Algorithm SHA256).Hash.ToLower() |
+            Out-File dist/LCTRemoteAssist-Universal-v0.9.0.exe.sha256 -Encoding ascii
+
       - uses: actions/upload-artifact@v4
         with:
-          name: LCTRemoteAssist-Windows-v0.8.1
+          name: LCTRemoteAssist-Windows-v0.9.0
           path: dist/*

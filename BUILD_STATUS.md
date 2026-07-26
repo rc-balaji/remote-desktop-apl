@@ -1,24 +1,27 @@
-# Build status — v0.8.1
+# Build Status — v0.9.0 Universal Pairing RC
 
-## Completed
+## Verified in this environment
 
-- Combined Windows + Android single repository: passed
-- Go unit tests: passed
-- Go vet: passed
-- Windows x64 cross-build: passed
-- Windows executable format: PE32+ GUI x86-64
-- Android QR compile blocker: corrected
-- Root GitHub Actions workflow paths: validated
-- QR scan constant: `BarcodeFormat.QR_CODE.name()`
-- Output: `dist/LCTRemoteAssist-Pairing-v0.8.1.exe`
-- Android source artifact: `dist/LCTRemoteMobile-v0.8.1-Android-Project.zip`
+- Go formatting: passed.
+- Go unit tests: passed.
+- Windows x64 cross-compilation: passed.
+- Windows output: `dist/LCTRemoteAssist-Universal-v0.9.0.exe`.
+- Windows PE verification: passed.
+- Host JavaScript syntax: passed.
+- Remote JavaScript syntax: passed.
+- Workflow YAML parsing: passed.
+- Signed-workflow `secrets` condition defect: removed.
+- Android Java parser-level syntax scan: no parse errors detected.
+- Android manifest and XML resource parsing: passed.
 
-## Windows artifact
+## Not verified in this environment
 
-- SHA-256: `9d1c2ced4b55c2a1e613ed14561a48f87d65364b2517ec458fc3ead2bfeed266`
-- Size: 8861696 bytes
-- Signature: unsigned evaluation build
+The Android SDK and Gradle runtime are not installed locally, so the APK was not compiled here. The root GitHub Actions workflow installs Android SDK 36, Gradle 8.13, and builds `app-debug.apk`.
 
-## Android build
+Android Host requires physical-device validation for:
 
-The Android source is included under `android-controller`. GitHub Actions compiles it using Android SDK 36, Java 17, Gradle 8.13, and ZXing Android Embedded 4.3.0. The previous `QR_CODE_TYPES` compile error is removed.
+- MediaProjection consent and foreground-service behavior.
+- Camera QR scanning.
+- Accessibility-service touch dispatch.
+- Rotation and different OEM power-management policies.
+- Long-running capture/network soak tests.

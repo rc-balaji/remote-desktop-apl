@@ -1,3 +1,18 @@
-LCT Remote Assist Pairing v0.8.1 — UNSIGNED EVALUATION BUILD
+LCT Remote Assist v0.9.0 Universal Pairing RC
 
-Use only on a trusted LAN or trusted VPN. Windows SmartScreen or Defender may warn about an unsigned new remote-support executable. Do not disable security protection. Production distribution requires an Authenticode-signed build from the included signing workflow.
+Windows executable:
+  LCTRemoteAssist-Universal-v0.9.0.exe
+
+Android APK:
+  Build through GitHub Actions -> Build Windows and Android.
+  Artifact: LCTRemoteMobile-v0.9.0-debug-apk/app-debug.apk
+
+Pairing:
+  - Windows Receive generates QR; Android/Windows Connect scans it.
+  - Android Host beta generates QR; Windows/Android Connect scans it.
+
+Security:
+  - Trusted LAN/VPN only.
+  - Visible approval is required.
+  - Android screen share requires MediaProjection consent.
+  - Android input requires the user-enabled accessibility interaction service.

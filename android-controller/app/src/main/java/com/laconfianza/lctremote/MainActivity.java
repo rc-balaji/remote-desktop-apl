@@ -1,5 +1,6 @@
 package com.laconfianza.lctremote;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -9,12 +10,17 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
@@ -23,8 +29,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -37,6 +41,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -46,11 +51,21 @@ import android.widget.Toast;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.integration.android.IntentIntegrator;
 import com.google.zxing.integration.android.IntentResult;
+import com.journeyapps.barcodescanner.BarcodeEncoder;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.util.Locale;
 
 public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 701;
-    private static final String PREFS = "lct_remote_v8";
+    private static final int MEDIA_PROJECTION_REQUEST = 702;
+    private static final int NOTIFICATION_PERMISSION_REQUEST = 703;
+    private static final String PREFS = "lct_remote_v9";
     private static final String KEY_ADDRESS = "address";
+    private static final String KEY_PIN = "pin";
 
     private final int background = Color.rgb(9, 13, 22);
     private final int surface = Color.rgb(17, 24, 39);
@@ -58,23 +73,93 @@ public final class MainActivity extends Activity {
     private final int line = Color.rgb(43, 54, 76);
     private final int muted = Color.rgb(150, 162, 184);
     private final int brand = Color.rgb(92, 108, 255);
+    private final int success = Color.rgb(45, 196, 142);
 
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private WebView webView;
     private ProgressBar progressBar;
     private ValueCallback<Uri[]> fileChooserCallback;
     private EditText addressInput;
+    private EditText pinInput;
     private SharedPreferences prefs;
+    private ImageView hostQrImage;
+    private TextView hostStatus;
+    private TextView hostAddress;
+    private TextView hostPin;
+    private TextView hostHelp;
+    private Button hostToggle;
+    private String renderedPairUri = "";
+    private String visibleApprovalId = "";
+    private boolean projectionRequestPending;
+
+    private final Runnable hostPoller = new Runnable() {
+        @Override public void run() {
+            try {
+                updateHostCard();
+                showPendingApproval();
+            } catch (Throwable error) {
+                writeCrashLog(error);
+            }
+            uiHandler.postDelayed(this, 700);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        installCrashLogger();
         super.onCreate(savedInstanceState);
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        Window window = getWindow();
-        window.setStatusBarColor(background);
-        window.setNavigationBarColor(background);
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        showAddressScreen();
-        handlePairingIntent(getIntent());
+        try {
+            prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            Window window = getWindow();
+            window.setStatusBarColor(background);
+            window.setNavigationBarColor(background);
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            showHome();
+            handlePairingIntent(getIntent());
+            uiHandler.post(hostPoller);
+        } catch (Throwable error) {
+            writeCrashLog(error);
+            showStartupFailure(error);
+        }
+    }
+
+    private void installCrashLogger() {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            writeCrashLog(error);
+            if (previous != null) previous.uncaughtException(thread, error);
+        });
+    }
+
+    private void writeCrashLog(Throwable error) {
+        try {
+            StringWriter writer = new StringWriter();
+            error.printStackTrace(new PrintWriter(writer));
+            File file = new File(getFilesDir(), "last_crash.txt");
+            try (FileOutputStream output = new FileOutputStream(file, false)) {
+                output.write(writer.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private void showStartupFailure(Throwable error) {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(background);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(24), dp(48), dp(24), dp(32));
+        TextView title = text("LCT Remote could not start", 24, Color.WHITE, Typeface.BOLD);
+        TextView message = text("A local crash report was saved. Reopen the app after updating, or share the report from App info.", 14, muted, Typeface.NORMAL);
+        message.setPadding(0, dp(14), 0, dp(20));
+        TextView detail = text(error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage()), 11, Color.rgb(255, 173, 173), Typeface.NORMAL);
+        Button settingsButton = button("Open app settings", false);
+        settingsButton.setOnClickListener(v -> openAppSettings());
+        content.addView(title);
+        content.addView(message);
+        content.addView(detail);
+        content.addView(settingsButton, marginTop(dp(24), ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
+        root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
     }
 
     private int dp(int value) {
@@ -84,7 +169,7 @@ public final class MainActivity extends Activity {
     private GradientDrawable rounded(int color, float radiusDp) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
-        drawable.setCornerRadius(dp((int) radiusDp));
+        drawable.setCornerRadius(dp(Math.round(radiusDp)));
         return drawable;
     }
 
@@ -103,226 +188,376 @@ public final class MainActivity extends Activity {
         return view;
     }
 
-    private LinearLayout row() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        return row;
+    private Button button(String label, boolean primary) {
+        Button view = new Button(this);
+        view.setText(label);
+        view.setAllCaps(false);
+        view.setTextSize(14);
+        view.setTypeface(Typeface.DEFAULT_BOLD);
+        view.setTextColor(primary ? Color.WHITE : Color.rgb(204, 213, 255));
+        view.setBackground(primary ? rounded(brand, 14) : outlined(surfaceRaised, line, 1, 14));
+        view.setPadding(dp(14), 0, dp(14), 0);
+        return view;
     }
 
-    private void showAddressScreen() {
-        exitImmersive();
-        if (webView != null) {
-            webView.stopLoading();
-            webView.removeJavascriptInterface("LCTNative");
-            webView.destroy();
-            webView = null;
-        }
+    private LinearLayout.LayoutParams marginTop(int top, int width, int height) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
+        params.topMargin = top;
+        return params;
+    }
 
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(18), dp(18), dp(18));
+        card.setBackground(outlined(surface, line, 1, 20));
+        return card;
+    }
+
+    private void showHome() {
+        exitImmersive();
+        destroyWebView();
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(background);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
-        FrameLayout.LayoutParams scrollParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        root.addView(scroll, scrollParams);
+        int bottomSafe = navigationBarHeight() + dp(30);
+        scroll.setPadding(0, 0, 0, bottomSafe);
+        root.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(28), dp(20), dp(34));
+        content.setPadding(dp(20), dp(26), dp(20), dp(36));
         scroll.addView(content, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout top = row();
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
         TextView logo = text("L", 21, Color.WHITE, Typeface.BOLD);
         logo.setGravity(Gravity.CENTER);
         logo.setBackground(rounded(brand, 14));
-        top.addView(logo, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
+        top.addView(logo, new LinearLayout.LayoutParams(dp(46), dp(46)));
         LinearLayout brandCopy = new LinearLayout(this);
         brandCopy.setOrientation(LinearLayout.VERTICAL);
-        brandCopy.setPadding(dp(11), 0, 0, 0);
-        TextView product = text("LCT Remote", 16, Color.WHITE, Typeface.BOLD);
-        TextView edition = text("MOBILE CONTROLLER", 9, Color.rgb(132, 147, 174), Typeface.BOLD);
+        brandCopy.setPadding(dp(12), 0, 0, 0);
+        brandCopy.addView(text("LCT Remote", 17, Color.WHITE, Typeface.BOLD));
+        TextView edition = text("UNIVERSAL PAIRING", 9, Color.rgb(143, 161, 255), Typeface.BOLD);
         edition.setLetterSpacing(.12f);
-        brandCopy.addView(product);
         brandCopy.addView(edition);
         top.addView(brandCopy, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        TextView secure = text("●  LAN / VPN", 10, Color.rgb(74, 210, 158), Typeface.BOLD);
-        secure.setPadding(dp(10), dp(7), dp(10), dp(7));
-        secure.setBackground(rounded(Color.rgb(19, 48, 46), 99));
-        top.addView(secure);
+        TextView network = text("● LAN / VPN", 10, success, Typeface.BOLD);
+        network.setPadding(dp(10), dp(8), dp(10), dp(8));
+        network.setBackground(rounded(Color.rgb(17, 47, 43), 99));
+        top.addView(network);
         content.addView(top);
 
-        TextView eyebrow = text("REMOTE DESKTOP WORKSPACE", 10, Color.rgb(143, 161, 255), Typeface.BOLD);
-        eyebrow.setLetterSpacing(.13f);
-        LinearLayout.LayoutParams eyebrowParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        eyebrowParams.topMargin = dp(36);
-        content.addView(eyebrow, eyebrowParams);
-
-        TextView title = text("Your computer,\ninside your hand.", 34, Color.WHITE, Typeface.BOLD);
+        TextView title = text("Scan to connect.\nShow QR to receive.", 32, Color.WHITE, Typeface.BOLD);
         title.setLineSpacing(0, .95f);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleParams.topMargin = dp(8);
-        content.addView(title, titleParams);
+        content.addView(title, marginTop(dp(32), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView subtitle = text("The same app can control a Windows computer or share this Android screen. Every receiving flow uses an expiring PIN and visible consent.", 14, muted, Typeface.NORMAL);
+        subtitle.setLineSpacing(dp(3), 1f);
+        content.addView(subtitle, marginTop(dp(12), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView subtitle = text("Connect to a Windows host with direct touch, laptop-style trackpad, separate participant cursor, keyboard, clipboard, and file transfer.", 14, muted, Typeface.NORMAL);
-        subtitle.setLineSpacing(dp(3), 1.0f);
-        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        subtitleParams.topMargin = dp(14);
-        content.addView(subtitle, subtitleParams);
-
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18), dp(19), dp(18), dp(18));
-        card.setBackground(outlined(surface, line, 1, 22));
-        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cardParams.topMargin = dp(28);
-        content.addView(card, cardParams);
-
-        TextView step = text("CONNECT TO A COMPUTER", 10, Color.rgb(143, 161, 255), Typeface.BOLD);
-        step.setLetterSpacing(.11f);
-        card.addView(step);
-        TextView prompt = text("Enter the direct address shown on Windows", 18, Color.WHITE, Typeface.BOLD);
-        LinearLayout.LayoutParams promptParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        promptParams.topMargin = dp(7);
-        card.addView(prompt, promptParams);
-
-        Button scanQr = new Button(this);
-        scanQr.setText("Scan pairing QR   ▦");
-        scanQr.setTextColor(Color.WHITE);
-        scanQr.setTextSize(15);
-        scanQr.setTypeface(Typeface.DEFAULT_BOLD);
-        scanQr.setAllCaps(false);
-        scanQr.setBackground(rounded(brand, 14));
-        LinearLayout.LayoutParams scanParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
-        scanParams.topMargin = dp(22);
-        card.addView(scanQr, scanParams);
-        scanQr.setOnClickListener(v -> scanPairingQr());
-
-        TextView manualDivider = text("OR CONNECT MANUALLY", 9, Color.rgb(101, 116, 144), Typeface.BOLD);
-        manualDivider.setGravity(Gravity.CENTER);
-        manualDivider.setLetterSpacing(.1f);
-        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dividerParams.topMargin = dp(18);
-        card.addView(manualDivider, dividerParams);
-
-        TextView label = text("REMOTE ADDRESS", 9, Color.rgb(129, 143, 168), Typeface.BOLD);
-        label.setLetterSpacing(.08f);
-        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        labelParams.topMargin = dp(22);
-        card.addView(label, labelParams);
-
-        LinearLayout addressRow = row();
-        addressRow.setPadding(dp(12), 0, dp(8), 0);
-        addressRow.setBackground(outlined(Color.rgb(13, 20, 34), line, 1, 14));
-        addressInput = new EditText(this);
-        addressInput.setText(prefs.getString(KEY_ADDRESS, "192.168.1.2:45911"));
-        addressInput.setTextColor(Color.WHITE);
-        addressInput.setHintTextColor(Color.rgb(98, 111, 135));
-        addressInput.setSingleLine(true);
-        addressInput.setTextSize(15);
-        addressInput.setBackgroundColor(Color.TRANSPARENT);
-        addressInput.setPadding(0, 0, dp(8), 0);
-        addressRow.addView(addressInput, new LinearLayout.LayoutParams(0, dp(58), 1));
-
-        Button paste = new Button(this);
-        paste.setText("Paste");
-        paste.setTextColor(Color.rgb(201, 209, 255));
-        paste.setTextSize(11);
-        paste.setAllCaps(false);
-        paste.setTypeface(Typeface.DEFAULT_BOLD);
-        paste.setBackground(outlined(surfaceRaised, Color.rgb(58, 72, 101), 1, 10));
-        addressRow.addView(paste, new LinearLayout.LayoutParams(dp(72), dp(40)));
-        paste.setOnClickListener(v -> pasteAddress());
-        LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
-        addressParams.topMargin = dp(8);
-        card.addView(addressRow, addressParams);
-
-        Button connect = new Button(this);
-        connect.setText("Open mobile controller   →");
-        connect.setTextColor(Color.WHITE);
-        connect.setTextSize(15);
-        connect.setTypeface(Typeface.DEFAULT_BOLD);
-        connect.setAllCaps(false);
-        connect.setBackground(rounded(brand, 14));
-        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
-        buttonParams.topMargin = dp(14);
-        card.addView(connect, buttonParams);
-        connect.setOnClickListener(v -> openController(addressInput.getText().toString()));
-
-        String recent = prefs.getString(KEY_ADDRESS, "");
-        if (!recent.isEmpty()) {
-            TextView recentView = text("Recent  ·  " + recent, 11, Color.rgb(155, 169, 194), Typeface.NORMAL);
-            recentView.setPadding(dp(2), dp(15), dp(2), dp(2));
-            recentView.setOnClickListener(v -> addressInput.setText(recent));
-            card.addView(recentView);
+        File previousCrash = new File(getFilesDir(), "last_crash.txt");
+        if (previousCrash.exists()) {
+            TextView crashBanner = text("Previous app crash was recorded locally. This build uses a crash-safe launcher; the file stays private on this phone.", 11, Color.rgb(255, 209, 126), Typeface.BOLD);
+            crashBanner.setPadding(dp(14), dp(12), dp(14), dp(12));
+            crashBanner.setBackground(outlined(Color.rgb(51, 39, 20), Color.rgb(100, 73, 31), 1, 14));
+            content.addView(crashBanner, marginTop(dp(18), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
-        LinearLayout features = new LinearLayout(this);
-        features.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams featuresParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        featuresParams.topMargin = dp(22);
-        content.addView(features, featuresParams);
-        addFeature(features, "☝", "Touch that lands correctly", "Direct touch maps only inside the rendered desktop, with tap, drag, long-press, two-finger scroll, pinch zoom, and fit-to-screen.");
-        addFeature(features, "✦", "A separate collaboration cursor", "Start in Pointer mode without moving the host cursor. Switch to Control only when the host allows it.");
-        addFeature(features, "⌨", "A complete control dock", "Keyboard, Space, Enter, Escape, Backspace, clicks, clipboard, files, fullscreen, and trackpad are one tap away.");
+        content.addView(buildControlCard(), marginTop(dp(24), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(buildHostCard(), marginTop(dp(18), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView settings = text("App settings and network help", 12, Color.rgb(135, 150, 179), Typeface.BOLD);
-        settings.setGravity(Gravity.CENTER);
-        settings.setPadding(0, dp(26), 0, dp(8));
-        settings.setOnClickListener(v -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
-            } catch (ActivityNotFoundException ignored) { }
-        });
-        content.addView(settings);
+        TextView safety = text("Android Host requires the system screen-sharing prompt. Touch control additionally requires the LCT Remote interaction service to be enabled by you.", 11, muted, Typeface.NORMAL);
+        safety.setGravity(Gravity.CENTER);
+        safety.setPadding(dp(8), dp(22), dp(8), dp(10));
+        content.addView(safety);
         setContentView(root);
     }
 
-    private void addFeature(LinearLayout parent, String iconText, String title, String description) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.TOP);
-        row.setPadding(dp(15), dp(15), dp(15), dp(15));
-        row.setBackground(outlined(surface, line, 1, 16));
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rowParams.bottomMargin = dp(10);
-        parent.addView(row, rowParams);
+    private View buildControlCard() {
+        LinearLayout card = card();
+        TextView kicker = text("CONTROL ANOTHER DEVICE", 10, Color.rgb(143, 161, 255), Typeface.BOLD);
+        kicker.setLetterSpacing(.1f);
+        card.addView(kicker);
+        card.addView(text("Scan its QR or enter the address", 20, Color.WHITE, Typeface.BOLD), marginTop(dp(6), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView copy = text("Works with a Windows receiver and Android Host beta on the same trusted network.", 12, muted, Typeface.NORMAL);
+        copy.setPadding(0, dp(7), 0, 0);
+        card.addView(copy);
 
-        TextView icon = text(iconText, 20, Color.rgb(151, 165, 255), Typeface.NORMAL);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(rounded(Color.rgb(32, 41, 68), 12));
-        row.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        Button scan = button("Scan receiver QR   ▦", true);
+        scan.setOnClickListener(v -> scanPairingQr());
+        card.addView(scan, marginTop(dp(18), ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
 
-        LinearLayout copy = new LinearLayout(this);
-        copy.setOrientation(LinearLayout.VERTICAL);
-        copy.setPadding(dp(13), 0, 0, 0);
-        TextView titleView = text(title, 14, Color.WHITE, Typeface.BOLD);
-        TextView descriptionView = text(description, 11, muted, Typeface.NORMAL);
-        descriptionView.setLineSpacing(dp(2), 1.0f);
-        LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        descriptionParams.topMargin = dp(4);
-        copy.addView(titleView);
-        copy.addView(descriptionView, descriptionParams);
-        row.addView(copy, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView divider = text("OR CONNECT MANUALLY", 9, Color.rgb(104, 118, 145), Typeface.BOLD);
+        divider.setGravity(Gravity.CENTER);
+        divider.setLetterSpacing(.1f);
+        card.addView(divider, marginTop(dp(17), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        addressInput = editField(prefs.getString(KEY_ADDRESS, "192.168.1.2:45911"), "Remote address");
+        card.addView(addressInput, marginTop(dp(16), ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+        pinInput = editField(prefs.getString(KEY_PIN, ""), "One-time PIN (optional)");
+        pinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        card.addView(pinInput, marginTop(dp(10), ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button paste = button("Paste", false);
+        paste.setOnClickListener(v -> pasteConnectionDetails());
+        Button connect = button("Open controller  →", true);
+        connect.setOnClickListener(v -> openController(addressInput.getText().toString(), pinInput.getText().toString()));
+        actions.addView(paste, new LinearLayout.LayoutParams(0, dp(54), .32f));
+        LinearLayout.LayoutParams connectParams = new LinearLayout.LayoutParams(0, dp(54), .68f);
+        connectParams.leftMargin = dp(10);
+        actions.addView(connect, connectParams);
+        card.addView(actions, marginTop(dp(12), ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
+        return card;
     }
 
-    private void pasteAddress() {
-        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard != null && clipboard.hasPrimaryClip()) {
-            ClipData clip = clipboard.getPrimaryClip();
-            if (clip != null && clip.getItemCount() > 0) {
-                CharSequence value = clip.getItemAt(0).coerceToText(this);
-                if (value != null) {
-                    addressInput.setText(value.toString().trim());
-                    addressInput.setSelection(addressInput.length());
-                    haptic(18);
-                    return;
-                }
+    private View buildHostCard() {
+        LinearLayout card = card();
+        TextView kicker = text("SHARE THIS PHONE", 10, Color.rgb(143, 161, 255), Typeface.BOLD);
+        kicker.setLetterSpacing(.1f);
+        card.addView(kicker);
+        card.addView(text("Generate a QR for a PC or phone", 20, Color.WHITE, Typeface.BOLD), marginTop(dp(6), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView copy = text("Start Android Host, approve screen sharing, then let the other device scan this phone's expiring QR.", 12, muted, Typeface.NORMAL);
+        copy.setPadding(0, dp(7), 0, 0);
+        card.addView(copy);
+
+        hostStatus = text("Host is stopped", 12, muted, Typeface.BOLD);
+        hostStatus.setPadding(dp(12), dp(10), dp(12), dp(10));
+        hostStatus.setBackground(rounded(surfaceRaised, 12));
+        card.addView(hostStatus, marginTop(dp(16), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        hostQrImage = new ImageView(this);
+        hostQrImage.setAdjustViewBounds(true);
+        hostQrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        hostQrImage.setBackground(rounded(Color.WHITE, 18));
+        hostQrImage.setPadding(dp(10), dp(10), dp(10), dp(10));
+        hostQrImage.setVisibility(View.GONE);
+        card.addView(hostQrImage, marginTop(dp(14), ViewGroup.LayoutParams.MATCH_PARENT, dp(280)));
+
+        hostAddress = text("Address: —", 12, Color.WHITE, Typeface.NORMAL);
+        hostAddress.setTextIsSelectable(true);
+        hostPin = text("PIN: —", 19, Color.WHITE, Typeface.BOLD);
+        hostPin.setTextIsSelectable(true);
+        hostHelp = text("Screen viewing needs MediaProjection consent. Control needs the interaction service.", 11, muted, Typeface.NORMAL);
+        hostHelp.setLineSpacing(dp(2), 1f);
+        card.addView(hostAddress, marginTop(dp(14), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(hostPin, marginTop(dp(6), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(hostHelp, marginTop(dp(7), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button accessibility = button("Interaction service", false);
+        accessibility.setOnClickListener(v -> openAccessibilitySettings());
+        hostToggle = button("Start Android Host", true);
+        hostToggle.setOnClickListener(v -> toggleAndroidHost());
+        actions.addView(accessibility, new LinearLayout.LayoutParams(0, dp(54), .45f));
+        LinearLayout.LayoutParams hostParams = new LinearLayout.LayoutParams(0, dp(54), .55f);
+        hostParams.leftMargin = dp(10);
+        actions.addView(hostToggle, hostParams);
+        card.addView(actions, marginTop(dp(14), ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
+
+        Button copyPair = button("Copy this phone's pairing link", false);
+        copyPair.setOnClickListener(v -> {
+            MobileHostService.HostSnapshot snapshot = MobileHostService.snapshot();
+            if (snapshot == null || !snapshot.running || snapshot.pairUri == null) {
+                toast("Start Android Host first");
+                return;
+            }
+            copyText(snapshot.pairUri, "Pairing link copied");
+        });
+        card.addView(copyPair, marginTop(dp(10), ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+        return card;
+    }
+
+    private EditText editField(String value, String hint) {
+        EditText input = new EditText(this);
+        input.setText(value);
+        input.setHint(hint);
+        input.setSingleLine(true);
+        input.setTextSize(15);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.rgb(94, 108, 134));
+        input.setPadding(dp(15), 0, dp(15), 0);
+        input.setBackground(outlined(Color.rgb(13, 20, 34), line, 1, 14));
+        return input;
+    }
+
+    private int navigationBarHeight() {
+        int id = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+        return id > 0 ? getResources().getDimensionPixelSize(id) : 0;
+    }
+
+    private void updateHostCard() {
+        if (hostStatus == null) return;
+        MobileHostService.HostSnapshot snapshot = MobileHostService.snapshot();
+        boolean running = snapshot != null && snapshot.running;
+        hostToggle.setText(running ? "Stop Android Host" : "Start Android Host");
+        hostToggle.setBackground(running ? outlined(Color.rgb(54, 23, 30), Color.rgb(120, 48, 64), 1, 14) : rounded(brand, 14));
+        if (!running) {
+            hostStatus.setText("Host is stopped");
+            hostStatus.setTextColor(muted);
+            hostAddress.setText("Address: —");
+            hostPin.setText("PIN: —");
+            hostQrImage.setVisibility(View.GONE);
+            renderedPairUri = "";
+            return;
+        }
+        hostStatus.setText(snapshot.captureActive ? "● Ready to receive" : "Starting screen capture…");
+        hostStatus.setTextColor(snapshot.captureActive ? success : Color.rgb(255, 205, 112));
+        hostAddress.setText("Address: " + snapshot.address);
+        long remaining = Math.max(0, snapshot.pinExpiresAtSeconds - System.currentTimeMillis() / 1000L);
+        hostPin.setText(String.format(Locale.US, "PIN: %s   ·   %d:%02d", snapshot.pin, remaining / 60, remaining % 60));
+        hostHelp.setText(AndroidControlService.isConnected()
+            ? "View and touch control are ready. Every connection still needs approval on this phone."
+            : "View-only host is ready. Enable Interaction service for PC-to-phone taps, swipes, Back, Home, and text input.");
+        if (snapshot.pairUri != null && !snapshot.pairUri.equals(renderedPairUri)) {
+            renderedPairUri = snapshot.pairUri;
+            try {
+                BarcodeEncoder encoder = new BarcodeEncoder();
+                Bitmap bitmap = encoder.encodeBitmap(snapshot.pairUri, BarcodeFormat.QR_CODE, 900, 900);
+                hostQrImage.setImageBitmap(bitmap);
+                hostQrImage.setVisibility(View.VISIBLE);
+            } catch (Throwable error) {
+                hostQrImage.setVisibility(View.GONE);
+                writeCrashLog(error);
             }
         }
-        Toast.makeText(this, "Clipboard has no address", Toast.LENGTH_SHORT).show();
+    }
+
+    private void showPendingApproval() {
+        MobileHostService.ApprovalRequest request = MobileHostService.pendingApproval();
+        if (request == null || request.id.equals(visibleApprovalId) || isFinishing()) return;
+        visibleApprovalId = request.id;
+        new AlertDialog.Builder(this)
+            .setTitle("Allow remote session?")
+            .setMessage(request.name + " at " + request.remoteAddress + " wants to view this Android screen.\n\nTouch control is available only when the interaction service is enabled.")
+            .setCancelable(false)
+            .setNegativeButton("Decline", (dialog, which) -> {
+                MobileHostService.resolveApproval(request.id, false);
+                visibleApprovalId = "";
+            })
+            .setPositiveButton("Allow", (dialog, which) -> {
+                MobileHostService.resolveApproval(request.id, true);
+                visibleApprovalId = "";
+            })
+            .show();
+    }
+
+    private void toggleAndroidHost() {
+        MobileHostService.HostSnapshot snapshot = MobileHostService.snapshot();
+        if (snapshot != null && snapshot.running) {
+            stopService(new Intent(this, MobileHostService.class));
+            toast("Android Host stopped");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            projectionRequestPending = true;
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_PERMISSION_REQUEST);
+            return;
+        }
+        requestScreenCapture();
+    }
+
+    private void requestScreenCapture() {
+        try {
+            MediaProjectionManager manager = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+            if (manager == null) throw new IllegalStateException("Screen sharing is not available on this phone");
+            startActivityForResult(manager.createScreenCaptureIntent(), MEDIA_PROJECTION_REQUEST);
+        } catch (Throwable error) {
+            writeCrashLog(error);
+            toast(error.getMessage() == null ? "Unable to request screen sharing" : error.getMessage());
+        }
+    }
+
+    private void startHostService(int resultCode, Intent data) {
+        Intent service = new Intent(this, MobileHostService.class);
+        service.setAction(MobileHostService.ACTION_START);
+        service.putExtra(MobileHostService.EXTRA_RESULT_CODE, resultCode);
+        service.putExtra(MobileHostService.EXTRA_RESULT_DATA, data);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service); else startService(service);
+        toast("Starting Android Host…");
+    }
+
+    private void scanPairingQr() {
+        try {
+            IntentIntegrator integrator = new IntentIntegrator(this);
+            integrator.setDesiredBarcodeFormats(BarcodeFormat.QR_CODE.name());
+            integrator.setPrompt("Scan the QR shown by the receiving device");
+            integrator.setBeepEnabled(false);
+            integrator.setOrientationLocked(false);
+            integrator.setBarcodeImageEnabled(false);
+            integrator.initiateScan();
+        } catch (Throwable error) {
+            writeCrashLog(error);
+            toast("QR scanner could not start");
+        }
+    }
+
+    private void handlePairingIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri uri = intent.getData();
+        if ("lctremote".equalsIgnoreCase(uri.getScheme()) && "pair".equalsIgnoreCase(uri.getHost())) {
+            confirmPairingUri(uri.toString());
+        }
+    }
+
+    private void confirmPairingUri(String raw) {
+        try {
+            Uri uri = Uri.parse(raw);
+            if (!"lctremote".equalsIgnoreCase(uri.getScheme()) || !"pair".equalsIgnoreCase(uri.getHost())) {
+                throw new IllegalArgumentException("This is not an LCT Remote pairing QR");
+            }
+            String address = uri.getQueryParameter("a");
+            String pin = uri.getQueryParameter("p");
+            String device = uri.getQueryParameter("d");
+            String target = uri.getQueryParameter("target");
+            String expiryRaw = uri.getQueryParameter("e");
+            if (address == null || address.trim().isEmpty() || pin == null || !pin.matches("\\d{8}")) {
+                throw new IllegalArgumentException("The pairing QR is incomplete");
+            }
+            if (expiryRaw != null && !expiryRaw.isEmpty()) {
+                long expiry = Long.parseLong(expiryRaw);
+                if (System.currentTimeMillis() / 1000L > expiry) throw new IllegalArgumentException("This pairing QR has expired");
+            }
+            String type = "android".equalsIgnoreCase(target) ? "Android phone" : "Windows computer";
+            String label = device == null || device.isEmpty() ? type : type + " " + device;
+            final String finalAddress = address;
+            final String finalPin = pin;
+            new AlertDialog.Builder(this)
+                .setTitle("Connect to " + label + "?")
+                .setMessage("Address and expiring PIN will be filled automatically. The receiving device still shows final approval.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Connect", (dialog, which) -> openController(finalAddress, finalPin))
+                .show();
+        } catch (Throwable error) {
+            writeCrashLog(error);
+            toast(error.getMessage() == null ? "Unable to read pairing QR" : error.getMessage());
+        }
+    }
+
+    private void pasteConnectionDetails() {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null || !clipboard.hasPrimaryClip()) {
+            toast("Clipboard is empty");
+            return;
+        }
+        ClipData clip = clipboard.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) return;
+        CharSequence value = clip.getItemAt(0).coerceToText(this);
+        if (value == null) return;
+        String raw = value.toString().trim();
+        if (raw.startsWith("lctremote://")) {
+            confirmPairingUri(raw);
+        } else {
+            addressInput.setText(raw);
+            addressInput.setSelection(addressInput.length());
+            haptic(18);
+        }
     }
 
     private String normalizeAddress(String raw) {
@@ -338,18 +573,16 @@ public final class MainActivity extends Activity {
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
-    private void openController(String rawAddress) {
-        openController(rawAddress, null);
-    }
-
-    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void openController(String rawAddress, String pairingPin) {
         String address = normalizeAddress(rawAddress);
         if (address.isEmpty()) {
-            Toast.makeText(this, "Enter the Windows direct address", Toast.LENGTH_SHORT).show();
+            toast("Enter or scan a receiver address");
             return;
         }
-        prefs.edit().putString(KEY_ADDRESS, address.replaceFirst("^https?://", "")).apply();
+        prefs.edit()
+            .putString(KEY_ADDRESS, address.replaceFirst("^https?://", ""))
+            .putString(KEY_PIN, pairingPin == null ? "" : pairingPin.trim())
+            .apply();
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(background);
@@ -371,7 +604,7 @@ public final class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " LCTRemoteMobile/0.8");
+        settings.setUserAgentString(settings.getUserAgentString() + " LCTRemoteMobile/0.9");
         webView.addJavascriptInterface(new NativeBridge(), "LCTNative");
 
         progressBar = new ProgressBar(this);
@@ -388,12 +621,12 @@ public final class MainActivity extends Activity {
                 return true;
             }
             @Override public void onPageFinished(WebView view, String url) {
-                progressBar.setVisibility(View.GONE);
+                if (progressBar != null) progressBar.setVisibility(View.GONE);
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    progressBar.setVisibility(View.GONE);
-                    Toast.makeText(MainActivity.this, "Cannot reach the Windows host. Check Wi-Fi, address, receiving status, and firewall.", Toast.LENGTH_LONG).show();
+                    if (progressBar != null) progressBar.setVisibility(View.GONE);
+                    toast("Cannot reach the receiver. Check Wi-Fi, address, receiving status, and firewall.");
                 }
             }
         });
@@ -406,9 +639,9 @@ public final class MainActivity extends Activity {
                 fileChooserCallback = callback;
                 try {
                     startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST);
-                } catch (ActivityNotFoundException e) {
+                } catch (ActivityNotFoundException error) {
                     fileChooserCallback = null;
-                    Toast.makeText(MainActivity.this, "No file picker is available", Toast.LENGTH_SHORT).show();
+                    toast("No file picker is available");
                     return false;
                 }
                 return true;
@@ -423,62 +656,14 @@ public final class MainActivity extends Activity {
         webView.loadUrl(controllerUrl);
     }
 
-    private void scanPairingQr() {
-        IntentIntegrator integrator = new IntentIntegrator(this);
-        integrator.setDesiredBarcodeFormats(BarcodeFormat.QR_CODE.name());
-        integrator.setPrompt("Scan the QR shown on the Windows Receive page");
-        integrator.setBeepEnabled(false);
-        integrator.setOrientationLocked(false);
-        integrator.setBarcodeImageEnabled(false);
-        integrator.initiateScan();
-    }
-
-    private void handlePairingIntent(Intent intent) {
-        if (intent == null || intent.getData() == null) return;
-        Uri uri = intent.getData();
-        if ("lctremote".equalsIgnoreCase(uri.getScheme()) && "pair".equalsIgnoreCase(uri.getHost())) {
-            confirmPairingUri(uri.toString());
-        }
-    }
-
-    private void confirmPairingUri(String raw) {
+    private void destroyWebView() {
+        if (webView == null) return;
         try {
-            Uri uri = Uri.parse(raw);
-            if (!"lctremote".equalsIgnoreCase(uri.getScheme()) || !"pair".equalsIgnoreCase(uri.getHost())) {
-                throw new IllegalArgumentException("This is not an LCT Remote pairing QR");
-            }
-            String address = uri.getQueryParameter("a");
-            String pin = uri.getQueryParameter("p");
-            String device = uri.getQueryParameter("d");
-            String expiryRaw = uri.getQueryParameter("e");
-            if (address == null || address.trim().isEmpty() || pin == null || !pin.matches("\\d{8}")) {
-                throw new IllegalArgumentException("The pairing QR is incomplete");
-            }
-            if (expiryRaw != null) {
-                long expiry = Long.parseLong(expiryRaw);
-                if (System.currentTimeMillis() / 1000L > expiry) {
-                    throw new IllegalArgumentException("This pairing QR has expired. Generate a fresh QR on Windows.");
-                }
-            }
-            final String finalAddress = address;
-            final String finalPin = pin;
-            String hostLabel = device == null || device.isEmpty() ? address : "Windows device " + device;
-            new AlertDialog.Builder(this)
-                .setTitle("Connect to " + hostLabel + "?")
-                .setMessage("The address and one-time PIN will be filled automatically. Windows will still show a final approval request.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Connect", (dialog, which) -> openController(finalAddress, finalPin))
-                .show();
-        } catch (Exception error) {
-            Toast.makeText(this, error.getMessage() == null ? "Unable to read pairing QR" : error.getMessage(), Toast.LENGTH_LONG).show();
-        }
-    }
-
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        handlePairingIntent(intent);
+            webView.stopLoading();
+            webView.removeJavascriptInterface("LCTNative");
+            webView.destroy();
+        } catch (Throwable ignored) { }
+        webView = null;
     }
 
     private final class NativeBridge {
@@ -487,8 +672,7 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void sessionState(String state) {
             runOnUiThread(() -> {
-                if ("active".equals(state)) enterImmersive();
-                else exitImmersive();
+                if ("active".equals(state)) enterImmersive(); else exitImmersive();
             });
         }
         @JavascriptInterface public void showKeyboard() {
@@ -509,31 +693,48 @@ public final class MainActivity extends Activity {
         else vibrator.vibrate(duration);
     }
 
+    @SuppressWarnings("deprecation")
     private void enterImmersive() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            getWindow().setDecorFitsSystemWindows(false);
-            WindowInsetsController controller = getWindow().getInsetsController();
-            if (controller != null) {
-                controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
-                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            }
-        } else {
-            getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            );
-        }
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+            View.SYSTEM_UI_FLAG_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        );
     }
 
+    @SuppressWarnings("deprecation")
     private void exitImmersive() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            getWindow().setDecorFitsSystemWindows(true);
-            WindowInsetsController controller = getWindow().getInsetsController();
-            if (controller != null) controller.show(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
-        } else {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
-        }
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
+    private void copyText(String value, String message) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("LCT Remote", value));
+        toast(message);
+    }
+
+    private void openAccessibilitySettings() {
+        try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+        catch (ActivityNotFoundException error) { openAppSettings(); }
+    }
+
+    private void openAppSettings() {
+        try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+        catch (ActivityNotFoundException ignored) { }
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handlePairingIntent(intent);
     }
 
     @Override
@@ -544,6 +745,11 @@ public final class MainActivity extends Activity {
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == MEDIA_PROJECTION_REQUEST) {
+            if (resultCode == RESULT_OK && data != null) startHostService(resultCode, data);
+            else toast("Screen sharing was cancelled");
+            return;
+        }
         if (requestCode == FILE_CHOOSER_REQUEST && fileChooserCallback != null) {
             Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             fileChooserCallback.onReceiveValue(result);
@@ -551,16 +757,26 @@ public final class MainActivity extends Activity {
         }
     }
 
-    @Override public void onBackPressed() {
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == NOTIFICATION_PERMISSION_REQUEST && projectionRequestPending) {
+            projectionRequestPending = false;
+            requestScreenCapture();
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
         if (webView != null) {
-            if (webView.canGoBack()) webView.goBack();
-            else showAddressScreen();
+            if (webView.canGoBack()) webView.goBack(); else showHome();
         } else super.onBackPressed();
     }
 
-    @Override protected void onDestroy() {
-        if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
-        if (webView != null) webView.destroy();
+    @Override
+    protected void onDestroy() {
+        uiHandler.removeCallbacks(hostPoller);
+        destroyWebView();
         super.onDestroy();
     }
 }

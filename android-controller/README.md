@@ -1,45 +1,35 @@
-# LCT Remote Mobile v0.8
+# LCT Remote Mobile v0.9.0
 
-Android controller companion for LCT Remote Assist Collaborative v0.8.
+Android companion with two journeys:
 
-## Mobile UX
+## Control a device
 
-- Native premium connection screen with paste and recent address
-- Direct touch mapped to the actual rendered desktop
-- Pointer and Control modes
-- Separate labelled participant cursor
-- Trackpad mode
-- Tap, double-tap, drag, long-press right click
-- Two-finger scrolling
-- Pinch zoom and fit-to-screen
-- Keyboard, Space, Enter, Backspace, Escape
-- Clipboard and file upload
-- Haptic feedback and full-screen session support
+- Scan a Windows or Android receiver QR.
+- Manual address and PIN entry.
+- Windows direct-touch and trackpad controller through the receiver web client.
+- Scrollable launcher with Android navigation-bar clearance.
 
-## Build APK
+## Share this phone — Android Host beta
 
-Push the project to GitHub and run:
+- Explicit MediaProjection screen-sharing consent.
+- Foreground host service on LAN/VPN port 45921.
+- Expiring eight-digit PIN and QR generator.
+- Visible approval dialog for each incoming session.
+- View-only mode by default.
+- Optional accessibility interaction service for taps, swipes, Back, Home, and text.
 
-```text
-Actions → Build Android Controller APK → Run workflow
-```
+## Build
 
-Download:
+From the repository root run the GitHub workflow:
 
 ```text
-LCTRemoteMobile-v0.8.1-debug-apk/app-debug.apk
+Actions → Build Windows and Android → Run workflow
 ```
 
-This LAN/VPN build uses cleartext HTTP and must not be exposed directly to the public internet.
+Artifact:
 
+```text
+LCTRemoteMobile-v0.9.0-debug-apk/app-debug.apk
+```
 
-## QR pairing
-Use **Scan pairing QR** on the opening screen. The QR shown by the Windows Receive page contains the LAN address, expiring one-time PIN, device ID, and expiry time. A visible Windows approval prompt is still required.
-
-## Direction of control
-This Android application is a **controller for a Windows host**. It does not expose the Android device as a remotely controlled host in v0.8.
-
-
-## v0.8.1 build fix
-
-The QR scanner now requests only `BarcodeFormat.QR_CODE` using the API available in ZXing Android Embedded 4.3.0. This replaces the invalid `IntentIntegrator.QR_CODE_TYPES` reference that caused `compileDebugJavaWithJavac` to fail.
+This is a LAN/VPN release candidate. Do not expose its ports directly to the public internet.

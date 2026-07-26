@@ -1,8 +1,0 @@
-Artifact: LCTRemoteAssist-Pairing-v0.8.1.exe
-Target: windows/amd64
-Go: 1.23.x
-CGO: disabled
-UI: local browser shell
-QR: embedded local generator
-Android: v0.8.1 ZXing QR build correction included
-Signing: unsigned evaluation

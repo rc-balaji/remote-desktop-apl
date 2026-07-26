@@ -1,19 +1,37 @@
 {
-  "product": "LCT Remote Assist Pairing",
-  "version": "0.8.1 Pairing RC",
-  "artifact": "LCTRemoteAssist-Pairing-v0.8.1.exe",
-  "sha256": "9d1c2ced4b55c2a1e613ed14561a48f87d65364b2517ec458fc3ead2bfeed266",
-  "sizeBytes": 8861696,
-  "target": "windows/amd64",
-  "signed": false,
+  "product": "LCT Remote Assist Universal",
+  "version": "0.9.0",
+  "channel": "release-candidate",
+  "generatedAt": "2026-07-26T00:00:00Z",
+  "windows": {
+    "file": "LCTRemoteAssist-Universal-v0.9.0.exe",
+    "sha256": "2128b065845a377934643248865b5b79a555f1f2eb9108e8c1a9f5cf60a68454",
+    "format": "PE32+ x86-64 Windows GUI",
+    "signed": false
+  },
+  "android": {
+    "project": "android-controller",
+    "versionCode": 10,
+    "versionName": "0.9.0",
+    "apkBuiltLocally": false
+  },
   "features": [
-    "PC-to-PC controller",
-    "Android-to-Windows controller",
-    "QR pairing",
-    "separate participant cursors",
-    "visible approval",
-    "expiring PIN",
-    "single-repository Windows and Android build"
+    "Windows QR generate",
+    "Windows QR scan",
+    "Android QR scan",
+    "Android QR generate",
+    "Windows host",
+    "Android Host beta",
+    "PC-to-PC",
+    "Android-to-PC",
+    "PC-to-Android beta"
   ],
-  "builtAt": "2026-07-26T05:08:34.365892+00:00"
+  "validation": {
+    "goTests": "passed",
+    "windowsCrossBuild": "passed",
+    "javascriptSyntax": "passed",
+    "workflowYaml": "passed",
+    "androidXml": "passed",
+    "androidParserSyntax": "passed"
+  }
 }

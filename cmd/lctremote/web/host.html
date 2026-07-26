@@ -41,7 +41,7 @@
       <div class="security-posture">
         <div class="security-posture-icon">✓</div>
         <div><strong>Consent-first security is active</strong><p>Receiving starts manually, every session needs an expiring PIN and visible approval, and sensitive permissions start disabled.</p></div>
-        <div class="security-posture-meta"><span id="buildChannel">Unsigned evaluation</span><small id="buildVersion">v0.8.1</small></div>
+        <div class="security-posture-meta"><span id="buildChannel">Unsigned evaluation</span><small id="buildVersion">v0.9.0</small></div>
       </div>
 
       <div class="primary-actions">
@@ -88,8 +88,13 @@
       <div class="connect-layout">
         <article class="panel connect-builder">
           <div class="step-line"><span>1</span><div><strong>Choose the computer</strong><small>Use the direct address shown by the remote LCT Remote Assist app.</small></div></div>
+          <div class="pair-connect-row">
+            <button id="scanConnectQr" class="scan-pair-button"><span>▦</span><strong>Scan pairing QR</strong><small>Use this PC camera to scan a Windows or Android receiver.</small></button>
+            <button id="pastePairLink" class="scan-pair-button secondary"><span>⌁</span><strong>Paste pairing link</strong><small>Paste an lctremote:// pairing link copied from another device.</small></button>
+          </div>
           <div class="form-grid single">
             <label class="field-label"><span>Remote address</span><div class="input-shell"><span>⌁</span><input id="connectAddress" placeholder="192.168.1.25:45911" autocomplete="off"><button id="pasteConnectAddress" class="mini-action">Paste</button></div></label>
+            <label class="field-label"><span>Pairing PIN <small>auto-filled after QR scan</small></span><div class="input-shell"><span>••</span><input id="connectPin" inputmode="numeric" maxlength="8" placeholder="Optional — enter in controller window"><button id="clearConnectPin" class="mini-action">Clear</button></div></label>
           </div>
           <div class="step-line"><span>2</span><div><strong>Prepare your controller</strong><small>The PIN is entered in the controller window after it opens.</small></div></div>
           <div class="form-grid two">
@@ -157,6 +162,14 @@
 </div>
 
 <div id="commandPalette" class="command-overlay hidden"><div class="command-card"><div class="command-search"><span>⌕</span><input id="commandAddress" placeholder="Connect to 192.168.1.25:45911"><kbd>Esc</kbd></div><div class="command-help">Press Enter to open a PC controller · Ctrl+K opens this from anywhere</div></div></div>
+<div id="qrScannerModal" class="qr-scanner-modal hidden">
+  <div class="qr-scanner-card">
+    <div class="qr-scanner-head"><div><span class="panel-kicker">CAMERA PAIRING</span><h3>Scan the receiver QR</h3></div><button id="closeQrScanner" class="icon-button">×</button></div>
+    <div class="qr-camera-stage"><video id="qrCamera" autoplay muted playsinline></video><div class="qr-reticle"><i></i><i></i><i></i><i></i></div></div>
+    <p id="qrScannerMessage">Point the camera at the QR shown by the Windows or Android receiver.</p>
+    <div class="qr-scanner-actions"><button id="switchQrCamera" class="secondary-button">Switch camera</button><button id="cancelQrScanner" class="danger-button">Cancel</button></div>
+  </div>
+</div>
 <div id="toast" class="toast"></div>
 <script src="/assets/host.js"></script>
 </body>

@@ -1,15 +1,8 @@
-# Android build fix — v0.8.1
+# Android and workflow fixes — v0.9.0
 
-## Compilation failure
-
-`IntentIntegrator.QR_CODE_TYPES` is not defined by ZXing Android Embedded 4.3.0.
-
-## Applied change
-
-```java
-import com.google.zxing.BarcodeFormat;
-
-integrator.setDesiredBarcodeFormats(BarcodeFormat.QR_CODE.name());
-```
-
-The scanner remains restricted to QR codes. The deprecation notes produced by the current activity-result implementation are warnings and do not fail the build.
+- Replaced invalid `IntentIntegrator.QR_CODE_TYPES` with `BarcodeFormat.QR_CODE.name()`.
+- Removed API-30-only inset classes from the Android launcher path.
+- Added startup exception capture and a diagnostic fallback view.
+- Added full-page scrolling and Android navigation-bar bottom clearance.
+- Added Android QR generation and Android Host beta.
+- Changed signed workflow conditions from direct `secrets.*` checks to job-level `env.*` checks.

@@ -16,8 +16,8 @@ jobs:
         run: ./build-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: LCTRemoteAssist-v0.8.1-Windows
-          path: dist/LCTRemoteAssist-Pairing-v0.8.1.exe
+          name: LCTRemoteAssist-v0.9.0-Windows
+          path: dist/LCTRemoteAssist-Universal-v0.9.0.exe
   android:
     runs-on: ubuntu-latest
     defaults:
@@ -34,8 +34,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - run: gradle assembleDebug
+      - run: gradle --no-daemon clean assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: LCTRemoteMobile-v0.8.1-debug-apk
+          name: LCTRemoteMobile-v0.9.0-debug-apk
           path: android-controller/app/build/outputs/apk/debug/app-debug.apk
