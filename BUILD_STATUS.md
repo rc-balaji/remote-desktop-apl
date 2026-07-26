@@ -1,30 +1,18 @@
-# Build Status — v0.9.1 Play-Safe Packaging RC
+# Build Status — v0.9.2
 
-## Implemented
+## Completed
 
-- Android product split into Controller and Host Beta flavors.
-- Controller flavor excludes AccessibilityService, MediaProjection, and foreground host service from its compiled source set and manifest.
-- Host Beta includes explicit user consent, foreground screen-sharing flow, and prominent AccessibilityService disclosure.
-- Release-mode APK and AAB workflows.
-- Persistent Android signing-key support through GitHub Secrets.
-- Ephemeral evaluation signing for ordinary CI when secrets are absent.
-- Direct raw APK/AAB/EXE publishing through GitHub Releases.
-- Windows output renamed to `dist/LCTRemoteAssist-Universal-v0.9.1.exe`.
+- Android Host source set removed.
+- Phone screen mirroring removed.
+- AccessibilityService and MediaProjection declarations removed.
+- Mobile QR generator removed.
+- Mobile QR scanner retained using Google Code Scanner.
+- PC → PC and Android → PC flows retained.
+- Android package simplified to one application ID: `com.laconfianza.lctremote.controller`.
+- GitHub workflows simplified to one Android APK/AAB.
+- Maven Central 403 mitigation added with mirror-first repositories, release-lint removal, and build retries.
+- Windows source tests and cross-compilation performed for the packaged EXE.
 
-## Validation performed in this environment
+## Validation boundary
 
-- GitHub workflow YAML parsing: passed.
-- Go tests: passed.
-- Windows x86-64 cross-build: passed; PE32+ GUI executable generated.
-- Android source-set and manifest structure inspection: passed.
-- Android Java structural syntax check: passed.
-- Workflow YAML parsing: passed.
-- Sensitive permission separation check: passed.
-
-## Environment limitation
-
-The local container does not currently include the Android SDK/Gradle toolchain. The Android variants must be compiled by the included GitHub Actions workflow. The workflow verifies both APK signatures with `apksigner`.
-
-## Distribution truth
-
-A signed release and Controller/Host separation reduce Play Protect risk, but cannot guarantee that a newly sideloaded low-reputation application will never receive a warning. Google Play Internal/Closed testing is the recommended install path.
+The Android source and workflow are prepared for GitHub Actions. A physical Android launch test and signed Play Internal Testing build must still be completed in the user's repository.

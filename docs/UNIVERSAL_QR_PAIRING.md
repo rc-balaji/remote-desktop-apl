@@ -1,20 +1,15 @@
-# Universal QR Pairing
+# QR pairing model
 
-The pairing payload uses this custom URI format:
+## Windows receiver
 
-```text
-lctremote://pair?a=<encoded-address>&p=<8-digit-pin>&d=<device>&e=<unix-expiry>&target=<windows|android>
-```
+The receiving Windows PC generates an expiring pairing QR containing its LAN address, one-time PIN, device identifier, and expiry.
 
-The QR does not silently establish a session. It transfers an address and short-lived PIN. The receiving device still performs a visible approval step.
+## Android controller
 
-## Windows
+The phone scans the Windows QR and opens a confirmation before connecting. The phone does not generate a QR and cannot receive a remote session.
 
-- Receive page: generates QR.
-- Connect page: scans QR with the PC camera when `BarcodeDetector` is supported.
-- Fallback: paste the pairing link.
+## Windows controller
 
-## Android
+A second Windows PC can scan or manually enter the receiving PC credentials.
 
-- Control card: scans receiver QR.
-- Android Host card: generates QR after MediaProjection consent.
+QR pairing never bypasses the visible approval shown on the receiving Windows PC.

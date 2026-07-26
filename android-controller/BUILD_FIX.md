@@ -1,8 +1,12 @@
-# Android and workflow fixes — v0.9.1
+# Android build fix — v0.9.2
 
-- Replaced invalid `IntentIntegrator.QR_CODE_TYPES` with `BarcodeFormat.QR_CODE.name()`.
-- Removed API-30-only inset classes from the Android launcher path.
-- Added startup exception capture and a diagnostic fallback view.
-- Added full-page scrolling and Android navigation-bar bottom clearance.
-- Added Android QR generation and Android Host beta.
-- Changed signed workflow conditions from direct `secrets.*` checks to job-level `env.*` checks.
+The prior build log failed while resolving lint dependencies from `repo.maven.apache.org` with HTTP 403.
+
+Changes:
+
+1. Removed Android Host flavor and all host-only dependencies/code.
+2. Replaced JourneyApps ZXing integration with Google Code Scanner.
+3. Disabled release lint from APK/AAB packaging.
+4. Added a mirror-first Maven repository order with Maven Central fallback.
+5. Added three build attempts for transient repository failures.
+6. Reduced output to a single controller APK and AAB.

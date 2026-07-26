@@ -8,7 +8,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -33,17 +32,17 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.google.zxing.BarcodeFormat;
-import com.google.zxing.integration.android.IntentIntegrator;
-import com.google.zxing.integration.android.IntentResult;
-import com.journeyapps.barcodescanner.BarcodeEncoder;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -161,10 +160,10 @@ public final class MainActivity extends Activity {
         top.addView(state);
         content.addView(top);
 
-        TextView headline = text("Control a computer\nwithout risky host permissions.", 30, Color.WHITE, Typeface.BOLD);
+        TextView headline = text("Control your Windows PC\nfrom this phone.", 30, Color.WHITE, Typeface.BOLD);
         headline.setLineSpacing(0, .95f);
         content.addView(headline, marginTop(dp(30), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView sub = text("Scan the receiving device's QR or connect manually. This Controller edition does not request Accessibility Service or screen-capture permissions.", 14, muted, Typeface.NORMAL);
+        TextView sub = text("Scan the QR shown by a receiving Windows PC or connect manually. This phone is controller-only and never shares its own screen.", 14, muted, Typeface.NORMAL);
         sub.setLineSpacing(dp(3), 1f);
         content.addView(sub, marginTop(dp(12), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -173,7 +172,7 @@ public final class MainActivity extends Activity {
         kicker.setLetterSpacing(.10f);
         card.addView(kicker);
         card.addView(text("Scan QR or enter details", 21, Color.WHITE, Typeface.BOLD), marginTop(dp(7), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView cardText = text("The receiving Windows PC or Android Host displays an expiring QR and still asks for final approval.", 12, muted, Typeface.NORMAL);
+        TextView cardText = text("The receiving Windows PC displays an expiring QR and still asks for final approval before control begins.", 12, muted, Typeface.NORMAL);
         cardText.setPadding(0, dp(8), 0, 0);
         card.addView(cardText);
 
@@ -204,14 +203,11 @@ public final class MainActivity extends Activity {
         actions.addView(connect, connectParams);
         card.addView(actions, marginTop(dp(12), ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
 
-        Button showQr = button("Show these details as QR", false);
-        showQr.setOnClickListener(v -> showPairingQr());
-        card.addView(showQr, marginTop(dp(10), ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
         content.addView(card, marginTop(dp(24), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout trust = card();
         trust.addView(text("Why this edition installs more safely", 17, Color.WHITE, Typeface.BOLD));
-        trust.addView(text("• No Accessibility Service\n• No MediaProjection screen sharing\n• No foreground host service\n• No background start or unattended access\n• Camera opens only when you tap Scan QR", 12, muted, Typeface.NORMAL), marginTop(dp(10), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        trust.addView(text("• Phone screen sharing removed\n• No Accessibility Service\n• No MediaProjection\n• No foreground host service\n• No background start or unattended access\n• QR scanning is handled by Google Play services", 12, muted, Typeface.NORMAL), marginTop(dp(10), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         content.addView(trust, marginTop(dp(18), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
@@ -219,49 +215,28 @@ public final class MainActivity extends Activity {
 
     private void scanPairingQr() {
         try {
-            IntentIntegrator integrator = new IntentIntegrator(this);
-            integrator.setDesiredBarcodeFormats(BarcodeFormat.QR_CODE.name());
-            integrator.setPrompt("Scan the QR shown by the receiving device");
-            integrator.setBeepEnabled(false);
-            integrator.setOrientationLocked(false);
-            integrator.setBarcodeImageEnabled(false);
-            integrator.initiateScan();
+            GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .enableAutoZoom()
+                .build();
+            GmsBarcodeScanner scanner = GmsBarcodeScanning.getClient(this, options);
+            scanner.startScan()
+                .addOnSuccessListener(barcode -> {
+                    String rawValue = barcode.getRawValue();
+                    if (rawValue == null || rawValue.trim().isEmpty()) {
+                        toast("The scanned QR did not contain pairing details");
+                        return;
+                    }
+                    confirmPairingUri(rawValue);
+                })
+                .addOnCanceledListener(() -> toast("QR scan cancelled"))
+                .addOnFailureListener(error -> {
+                    writeCrashLog(error);
+                    toast("QR scanner could not start. Update Google Play services and try again.");
+                });
         } catch (Throwable error) {
             writeCrashLog(error);
             toast("QR scanner could not start");
-        }
-    }
-
-    private void showPairingQr() {
-        String address = normalizeAddress(addressInput == null ? "" : addressInput.getText().toString());
-        String pin = pinInput == null ? "" : pinInput.getText().toString().trim();
-        if (address.isEmpty()) {
-            toast("Enter a receiver address first");
-            return;
-        }
-        if (!pin.matches("\\d{8}")) {
-            toast("Enter the receiver's 8-digit PIN before generating a QR");
-            return;
-        }
-        String rawAddress = address.replaceFirst("^https?://", "");
-        String pairUri = "lctremote://pair?a=" + Uri.encode(rawAddress) + "&p=" + Uri.encode(pin) + "&target=windows&d=Shared%20connection";
-        try {
-            Bitmap bitmap = new BarcodeEncoder().encodeBitmap(pairUri, BarcodeFormat.QR_CODE, 900, 900);
-            ImageView image = new ImageView(this);
-            image.setImageBitmap(bitmap);
-            image.setAdjustViewBounds(true);
-            image.setPadding(dp(16), dp(16), dp(16), dp(16));
-            image.setBackgroundColor(Color.WHITE);
-            new AlertDialog.Builder(this)
-                .setTitle("Pairing QR")
-                .setMessage("Another LCT Remote device can scan this invitation. The receiver still controls approval.")
-                .setView(image)
-                .setNeutralButton("Copy link", (dialog, which) -> copyText(pairUri, "Pairing link copied"))
-                .setPositiveButton("Done", null)
-                .show();
-        } catch (Throwable error) {
-            writeCrashLog(error);
-            toast("Unable to generate QR");
         }
     }
 
@@ -365,7 +340,7 @@ public final class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " LCTRemoteController/0.9.1");
+        settings.setUserAgentString(settings.getUserAgentString() + " LCTRemoteController/0.9.2");
         webView.addJavascriptInterface(new NativeBridge(), "LCTNative");
 
         progressBar = new ProgressBar(this);
@@ -550,11 +525,6 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        IntentResult scanResult = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
-        if (scanResult != null) {
-            if (scanResult.getContents() != null) confirmPairingUri(scanResult.getContents());
-            return;
-        }
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == FILE_CHOOSER_REQUEST && fileChooserCallback != null) {
             Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);

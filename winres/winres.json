@@ -7,7 +7,7 @@
   "RT_MANIFEST": {
     "#1": {
       "0409": {
-        "description": "LCT Remote Assist Universal",
+        "description": "LCT Remote Assist Controller Only",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "ui-access": false,
@@ -23,19 +23,19 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "0.9.1.0",
-          "product_version": "0.9.1.0"
+          "file_version": "0.9.2.0",
+          "product_version": "0.9.2.0"
         },
         "info": {
           "0409": {
             "CompanyName": "La Confianza Technologies",
             "FileDescription": "Consent-based remote support and collaboration client",
-            "FileVersion": "0.9.1.0",
+            "FileVersion": "0.9.2.0",
             "InternalName": "LCTRemoteAssist",
             "LegalCopyright": "Copyright 2026 La Confianza Technologies",
-            "OriginalFilename": "LCTRemoteAssist-Universal-v0.9.1.exe",
-            "ProductName": "LCT Remote Assist Universal",
-            "ProductVersion": "0.9.1 Universal Pairing Release Candidate"
+            "OriginalFilename": "LCTRemoteAssist-ControllerOnly-v0.9.2.exe",
+            "ProductName": "LCT Remote Assist Controller Only",
+            "ProductVersion": "0.9.2 Controller-Only Release Candidate"
           }
         }
       }

@@ -1,38 +1,23 @@
-# LCT Remote Android v0.9.1
+# LCT Remote Mobile Controller v0.9.2
 
-Two release variants are built from this module.
+This is a controller-only Android application.
 
-## Controller
+## Included
 
-Package: `com.laconfianza.lctremote.controller`
+- Scan the QR shown by a receiving Windows PC.
+- Enter Windows address and one-time PIN manually.
+- Direct touch and trackpad control through the Windows controller page.
+- Keyboard, clipboard, and approved file-upload functions.
 
-- QR scan and QR invitation generation.
-- Android controls an approved Windows/Android receiver.
-- No AccessibilityService.
-- No MediaProjection.
-- Recommended first candidate for Google Play Internal testing.
+## Not included
 
-## Host Beta
+- Phone screen sharing or mirroring.
+- Android receiving/hosting.
+- AccessibilityService.
+- MediaProjection.
+- Foreground host service.
+- QR generation on mobile.
 
-Package: `com.laconfianza.lctremote.host`
+## QR scanner
 
-- Android screen sharing after MediaProjection consent.
-- Optional approved remote gestures through AccessibilityService.
-- Prominent disclosure shown before Accessibility settings.
-- Requires Google Play sensitive API declarations and review preparation.
-
-## Build
-
-```bash
-gradle assembleControllerRelease bundleControllerRelease \
-       assembleHostRelease bundleHostRelease
-```
-
-Release signing is configured through environment variables:
-
-```text
-ANDROID_KEYSTORE_PATH
-ANDROID_KEYSTORE_PASSWORD
-ANDROID_KEY_ALIAS
-ANDROID_KEY_PASSWORD
-```
+The app uses Google Code Scanner through Google Play services. The application itself does not declare the camera permission.

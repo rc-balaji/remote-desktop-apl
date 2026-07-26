@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.23.x'
+          cache: false
       - name: Test Windows engine
         run: go test ./...
       - name: Build Windows executable
@@ -23,8 +24,8 @@ jobs:
         run: ./build-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: LCTRemoteAssist-v0.9.1-Windows
-          path: dist/LCTRemoteAssist-Universal-v0.9.1.exe
+          name: LCTRemoteAssist-v0.9.2-Windows
+          path: dist/LCTRemoteAssist-ControllerOnly-v0.9.2.exe
           if-no-files-found: error
 
   android:
@@ -50,7 +51,7 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Prepare release signing key
+      - name: Prepare Android release signing key
         shell: bash
         run: |
           set -euo pipefail
@@ -86,42 +87,58 @@ jobs:
             echo "ANDROID_SIGNING_MODE=$SIGNING_MODE"
           } >> "$GITHUB_ENV"
 
-      - name: Build Play-friendly Controller and Host Beta
-        run: >-
-          gradle --no-daemon clean
-          assembleControllerRelease bundleControllerRelease
-          assembleHostRelease bundleHostRelease
-          --stacktrace
+      - name: Verify dependency mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --retry 5 --retry-all-errors --connect-timeout 15 --max-time 90 -fsSIL \
+            https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_annotations/2.28.0/error_prone_annotations-2.28.0.pom \
+            >/dev/null
+
+      - name: Build controller APK and AAB
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Android build attempt $attempt of 3"
+            if gradle --no-daemon --refresh-dependencies clean assembleRelease bundleRelease --stacktrace; then
+              exit 0
+            fi
+            if [[ "$attempt" == "3" ]]; then
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
 
       - name: Prepare Android release files
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p ../dist/android
-          cp app/build/outputs/apk/controller/release/app-controller-release.apk ../dist/android/LCTRemote-Controller-v0.9.1.apk
-          cp app/build/outputs/bundle/controllerRelease/app-controller-release.aab ../dist/android/LCTRemote-Controller-v0.9.1.aab
-          cp app/build/outputs/apk/host/release/app-host-release.apk ../dist/android/LCTRemote-Host-Beta-v0.9.1.apk
-          cp app/build/outputs/bundle/hostRelease/app-host-release.aab ../dist/android/LCTRemote-Host-Beta-v0.9.1.aab
-          for f in ../dist/android/*; do sha256sum "$f" > "$f.sha256"; done
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/LCTRemote-Controller-v0.9.1.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/LCTRemote-Host-Beta-v0.9.1.apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.aab
+          sha256sum ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk > ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk.sha256
+          sha256sum ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.aab > ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.aab.sha256
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs ../dist/android/LCTRemote-Mobile-Controller-v0.9.2.apk
           printf 'Signing mode: %s\n' "$ANDROID_SIGNING_MODE" > ../dist/android/SIGNING_MODE.txt
 
-      - name: Explain direct-download behavior
+      - name: Build summary
         shell: bash
         run: |
           {
-            echo "## Android outputs"
+            echo "## Android controller-only output"
             echo ""
-            echo "Actions artifacts are downloaded by GitHub as archives. Raw APK direct downloads are published by the tag-based **Publish Direct Release Files** workflow."
-            echo ""
-            echo "- Controller APK: Play-friendly; no Accessibility Service or MediaProjection."
-            echo "- Host Beta APK: sensitive Android-host capability; requires prominent consent and Play Console declarations."
+            echo "- Phone hosting and phone-screen mirroring are removed."
+            echo "- Mobile QR generation is removed."
+            echo "- Mobile QR scanning remains."
+            echo "- Android controls an approved receiving Windows PC only."
             echo "- Signing mode: \`$ANDROID_SIGNING_MODE\`"
+            echo ""
+            echo "GitHub Actions artifacts download as archives. Push a version tag to publish raw APK/AAB/EXE files in GitHub Releases."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LCTRemote-Android-v0.9.1
+          name: LCTRemote-Mobile-Controller-v0.9.2
           path: dist/android/*
           if-no-files-found: error

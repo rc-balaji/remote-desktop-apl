@@ -1,19 +1,23 @@
 {
   "product": "LCT Remote Assist",
-  "version": "0.9.1",
-  "channel": "play-safe-packaging-rc",
-  "builtAtUtc": "2026-07-26T06:18:30.111119+00:00",
-  "windows": {
-    "file": "LCTRemoteAssist-Universal-v0.9.1.exe",
-    "sha256": "0b0d13819b2bb05778bb922875a3f9cf4cc7c8e709d592bf2287f501c01b2922",
-    "signed": false
-  },
-  "androidOutputsExpected": [
-    "LCTRemote-Controller-v0.9.1.apk",
-    "LCTRemote-Controller-v0.9.1.aab",
-    "LCTRemote-Host-Beta-v0.9.1.apk",
-    "LCTRemote-Host-Beta-v0.9.1.aab"
+  "version": "0.9.2",
+  "supportedDirections": [
+    "windows-to-windows",
+    "android-to-windows"
   ],
-  "androidSigning": "GitHub Secrets persistent key required for production and Google Play",
-  "directDownloads": "Publish Direct Release Files workflow creates raw GitHub Release assets"
+  "windows": {
+    "file": "LCTRemoteAssist-ControllerOnly-v0.9.2.exe",
+    "sha256": "d3b4c99c03ceb875d416dbaed729443eb72c9532faabbbe3b9f5c98e7ff55eb7"
+  },
+  "android": [
+    "LCTRemote-Mobile-Controller-v0.9.2.apk",
+    "LCTRemote-Mobile-Controller-v0.9.2.aab"
+  ],
+  "removed": [
+    "android-host",
+    "phone-screen-mirroring",
+    "accessibility-service",
+    "media-projection",
+    "mobile-qr-generator"
+  ]
 }

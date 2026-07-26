@@ -1,36 +1,31 @@
-# Upload this folder as one Git repository
+# Single Git repository workflow
 
-Expected root structure:
+Keep the whole extracted project at the repository root.
 
-```text
-.github/workflows/
-android-controller/
-cmd/
-docs/
-winres/
-build-windows.ps1
-go.mod
-README.md
+## Normal CI build
+
+1. Open **Actions**.
+2. Select **Build Windows and Android**.
+3. Select **Run workflow**.
+
+The workflow builds one Windows EXE and one Android controller APK/AAB pair.
+
+## Direct raw downloads
+
+GitHub Actions artifacts are archive downloads. For raw `.exe`, `.apk`, and `.aab` release assets:
+
+```bash
+git tag v0.9.2
+git push origin v0.9.2
 ```
 
-## Development build
+The **Publish Direct Release Files** workflow creates or updates the GitHub Release.
 
-`Build Windows and Android` creates:
+## Android signing secrets
 
-- Windows EXE.
-- Controller APK/AAB.
-- Host Beta APK/AAB.
-- SHA-256 files.
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
 
-Because this job contains several files, GitHub downloads the Actions artifact as a ZIP archive.
-
-## Direct APK download
-
-GitHub's Actions artifact UI archives artifacts. Use `Publish Direct Release Files` to attach the raw files to a GitHub Release. Release assets download directly with their native extension.
-
-## Recommended testing order
-
-1. Install Controller APK and test Android → Windows.
-2. Upload Controller AAB to Play Internal testing.
-3. Test Host Beta only on a dedicated test phone.
-4. Complete AccessibilityService and MediaProjection Play Console declarations before submitting Host Beta.
+Without them, the regular CI workflow creates an evaluation key. Use a permanent key for Play Store updates.

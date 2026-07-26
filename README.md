@@ -1,75 +1,54 @@
-# LCT Remote Assist v0.9.1 — Play-Safe Packaging RC
+# LCT Remote Assist v0.9.2 — Controller-Only Mobile Release
 
-Single repository containing:
+One Git repository contains:
 
-- Windows receiver/controller engine.
-- Android **Controller** release variant.
-- Android **Host Beta** release variant.
-- QR pairing in both receive/control journeys.
-- GitHub Actions builds and direct GitHub Release publishing.
+- Windows receiver/controller application for PC → PC remote support.
+- Android controller application for phone → Windows control.
+- Windows-generated expiring QR pairing.
+- Android QR scanner and manual connection.
 
-## Why there are two Android APKs
+## Removed from Android
 
-The earlier universal APK combined ordinary controller features with sensitive Android-host capabilities. v0.9.1 separates them:
+The Android app cannot receive connections and cannot share or mirror the phone screen. The following are absent from the manifest and source:
 
-| Android package | Purpose | Sensitive host APIs |
-|---|---|---|
-| `LCTRemote-Controller-v0.9.1.apk` | Android → Windows/approved host | No AccessibilityService, no MediaProjection |
-| `LCTRemote-Host-Beta-v0.9.1.apk` | Windows/Android → Android | MediaProjection and optional AccessibilityService |
+- AccessibilityService
+- MediaProjection
+- foreground screen-sharing service
+- Android-host mode
+- mobile QR generator
+- unattended access
 
-Use **Controller** for normal phone testing and Play Internal testing first. Use **Host Beta** only on approved test devices and complete the Play Console sensitive-API declarations before store submission.
+## Supported directions
 
-## Build in GitHub Actions
+| Direction | Status |
+|---|---|
+| Windows → Windows | Supported |
+| Android → Windows | Supported |
+| Windows → Android | Removed |
+| Android → Android | Removed |
 
-Run:
+## Build from GitHub
 
-```text
-Actions → Build Windows and Android → Run workflow
-```
+Run **Actions → Build Windows and Android**.
 
 Outputs:
 
-```text
-LCTRemoteAssist-v0.9.1-Windows
-LCTRemote-Android-v0.9.1
-```
+- `LCTRemoteAssist-ControllerOnly-v0.9.2.exe`
+- `LCTRemote-Mobile-Controller-v0.9.2.apk`
+- `LCTRemote-Mobile-Controller-v0.9.2.aab`
 
-GitHub Actions artifacts are archives. For raw direct-download `.apk`, `.aab`, and `.exe` files, configure release-signing secrets and run:
+Actions artifacts are archive downloads. To publish raw files for direct download, configure signing secrets and run **Publish Direct Release Files**, or push tag `v0.9.2`.
 
-```text
-Actions → Publish Direct Release Files
-```
+## Android build reliability
 
-or push a tag:
+The Android project:
 
-```bash
-git tag v0.9.1
-git push origin v0.9.1
-```
+- uses Google Code Scanner instead of the embedded ZXing activity;
+- does not request camera permission;
+- disables release lint from the packaging path;
+- uses a Maven Central mirror before the default endpoint;
+- retries transient dependency downloads three times.
 
-Then download the raw files from the repository **Releases** page.
+## Network boundary
 
-## Required Android release secrets
-
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-
-Without those secrets, the normal build workflow creates a release-mode APK using an ephemeral evaluation key. It can be used for one build test, but future APKs will not update it because the signing identity changes. Production and Play releases require a persistent key.
-
-## Security and consent
-
-- No hidden mode or unattended access.
-- Screen sharing starts only after the Android system MediaProjection prompt.
-- Host Beta shows a prominent AccessibilityService disclosure before opening Settings.
-- Every incoming session requires visible host approval.
-- Controller variant does not compile or declare Android-host services.
-- Current direct networking is intended for trusted LAN/VPN use.
-
-Read:
-
-- `docs/PLAY_PROTECT_AND_GOOGLE_PLAY.md`
-- `docs/SECURITY.md`
-- `docs/TEST_PLAN.md`
-- `docs/PRIVACY_POLICY_TEMPLATE.md`
+Use on a trusted LAN or trusted VPN. Do not expose the local HTTP port directly to the public internet.

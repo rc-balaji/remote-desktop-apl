@@ -3,12 +3,9 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# ZXing embedded scanner activities are referenced from the manifest/library metadata.
--keep class com.journeyapps.barcodescanner.** { *; }
--keep class com.google.zxing.** { *; }
--dontwarn com.google.zxing.**
-
-# Preserve Android component constructors and service methods.
+# Preserve the launcher activity and Android component constructors.
+-keep public class com.laconfianza.lctremote.MainActivity { public <init>(); }
 -keep public class * extends android.app.Activity
--keep public class * extends android.app.Service
--keep public class * extends android.accessibilityservice.AccessibilityService
+
+# Google Play services and ML Kit publish their own consumer rules.
+-dontwarn com.google.mlkit.**
